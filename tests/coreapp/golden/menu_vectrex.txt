@@ -1,0 +1,33 @@
+core VECX Vectrex
+area F1 Home
+  tab 1 Home
+    task Reset (closes the menu)
+    task Reload ROMs, reset (closes the menu)
+area F3 Library
+  tab 1 Browse
+    browser Browse
+      filetype .vec: Run
+      filetype .gam: Run
+      filetype .bin: Run
+area F5 Vectrex
+  tab 1 Vectrex
+    setting Swap joysticks = Off | On (default Off, live)
+    setting Phosphor decay = Short | Normal | Long | Very long (default Normal, live)
+    setting Flip vertical = Off | On (default Off, live)
+    setting Flip horizontal = Off | On (default Off, live)
+area F8 System (shifted)
+  tab 1 System
+    heading Actions
+    fixed Restart core
+    fixed Return to host menu
+    heading Network
+    fixed WiFi
+    heading Support
+    fixed Bug report
+    fixed Keys and help
+    heading Reset
+    fixed Reset to host defaults
+    heading Status
+    info Build
+    info ROMs
+    info Libraries

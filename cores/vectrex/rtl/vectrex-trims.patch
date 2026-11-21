@@ -1,0 +1,165 @@
+--- vectrex.vhd.orig	2026-11-21 16:55:02.817032850 +0000
++++ vx/cores/vectrex/rtl/src/vectrex.vhd	2026-11-21 17:06:47.493007601 +0000
+@@ -86,6 +86,12 @@
+ 	clock        : in  std_logic;
+ 	reset        : in  std_logic;
+ 	pause        : in  std_logic;
++	clk_en       : in  std_logic := '1';                      -- TRX: 24 MHz machine clock enable
++	bios_we      : in  std_logic := '0';                      -- TRX: the BIOS RAM's load port
++	bios_waddr   : in  std_logic_vector(12 downto 0) := (others => '0');
++	bios_wdata   : in  std_logic_vector(7 downto 0) := (others => '0');
++	bios_q       : out std_logic_vector(7 downto 0);
++	cart_q       : out std_logic_vector(7 downto 0);
+ 	bios_factory : in  std_logic;
+ 	boot_reset   : in  std_logic := '0';
+ 	timestamp    : in  std_logic_vector(32 downto 0) := (others => '0');
+@@ -177,6 +183,8 @@
+ signal rom_cs         : std_logic;
+ signal rom_do         : std_logic_vector( 7 downto 0);
+ signal rom_fixed_do   : std_logic_vector( 7 downto 0);
++type bios_memory_t is array(0 to 8191) of std_logic_vector(7 downto 0);   -- TRX
++signal bios_memory    : bios_memory_t;
+ signal rom_factory_do : std_logic_vector( 7 downto 0);
+ 
+ signal cart_cs  : std_logic;
+@@ -399,6 +407,7 @@
+ process (clock)
+ begin
+ 	if rising_edge(clock) then
++		if clk_en = '1' then   -- TRX: the delays are counted in 24 MHz clocks
+ 		cb2_delay_q <= cb2_delay_q(cb2_delay_q'high - 1 downto 0) & via_cb2_o;
+ 
+ 		ramp_delay_q <= ramp_delay_q(ramp_delay_q'high - 1 downto 0) & via_pb_o(7);
+@@ -422,6 +431,7 @@
+ 			dac_mux           <= delay_buffer(analog_delay_ticks)(10 downto 9);
+ 			zero_integrator_n <= delay_buffer(analog_delay_ticks)(11);
+ 		end if;
++		end if;   -- TRX clk_en
+ 	end if;
+ end process;
+ 
+@@ -456,10 +466,10 @@
+ process (clock)
+ begin
+ 	if rising_edge(clock) then
+-		cpu_phase <= cpu_phase + 1;
++		if clk_en = '1' then cpu_phase <= cpu_phase + 1; end if;   -- TRX
+ 		clken_12  <= '0';
+ 		cpu_en    <= '0';
+-		if pause = '0' then
++		if pause = '0' and clk_en = '1' then
+ 			if cpu_phase(0) = '0' then
+ 				clken_12 <= '1';
+ 			end if;
+@@ -472,21 +482,24 @@
+ 
+ --------------------------------------------------------------------
+ 
+-fixed_bios_rom : entity work.bios_rom
+-port map
+-(
+-	clk  => clock,
+-	addr => cpu_addr(12 downto 0),
+-	data => rom_fixed_do
+-);
+-
+-factory_bios_rom : entity work.bios_factory_rom
+-port map
+-(
+-	clk  => clock,
+-	addr => cpu_addr(12 downto 0),
+-	data => rom_factory_do
+-);
++-- TRX: the BIOS is an 8 KB RAM the app loads from the stick (no ROM data in the repository); the factory variant is whatever file is loaded.
++-- port A: the load port (write, read back); port B: the CPU (one process per port, the dual-port block RAM template)
++process (clock)
++begin
++	if rising_edge(clock) then
++		if bios_we = '1' then
++			bios_memory(to_integer(unsigned(bios_waddr))) <= bios_wdata;
++		end if;
++		bios_q <= bios_memory(to_integer(unsigned(bios_waddr)));
++	end if;
++end process;
++process (clock)
++begin
++	if rising_edge(clock) then
++		rom_fixed_do <= bios_memory(to_integer(unsigned(cpu_addr(12 downto 0))));
++	end if;
++end process;
++rom_factory_do <= rom_fixed_do;
+ 
+ rom_do <= rom_factory_do when bios_factory = '1' else rom_fixed_do;
+ 
+@@ -501,32 +514,13 @@
+                         not (ram_cs = '1' and cpu_rw = '1' and
+                              cpu_addr(9 downto 0) = score_addr) else '0';
+ 
+-scores : vectrex_high_scores
+-port map (
+-	clk        => clock,
+-	reset      => reset_machine,
+-	download   => cart_download,
+-	score_kind => score_kind,
+-
+-	cpu_read  => cpu_e_fall and cpu_rw,
+-	ram_write => ram_cpu_write,
+-	cpu_addr  => cpu_addr,
+-	cpu_data  => cpu_do,
+-
+-	ram_wr    => score_wr,
+-	ram_addr  => score_addr,
+-	ram_data  => score_data,
+-	ram_ready => score_ready,
+-
+-	changed => score_changed,
+-
+-	backup_req   => backup_req and score_enabled,
+-	backup_wr    => backup_wr and score_enabled,
+-	backup_addr  => backup_addr(11 downto 0),
+-	backup_data  => backup_data,
+-	backup_ready => score_backup_ready,
+-	backup_q     => score_backup_q
+-);
++-- TRX: no high-score saver (score_kind is always 000 here)
++score_wr           <= '0';
++score_addr         <= (others => '0');
++score_data         <= (others => '0');
++score_changed      <= '0';
++score_backup_ready <= '0';
++score_backup_q     <= (others => '0');
+ 
+ cartridge : entity work.vectrex_cartridge
+ port map
+@@ -557,7 +551,8 @@
+ 	pb6_out       => via_pb_o(6),
+ 	pb6_oe        => via_pb_oe(6),
+ 	pb6_in        => cart_pb6,
+-	irq_n         => via_irq_n
++	irq_n         => via_irq_n,
++	dl_q          => cart_q      -- TRX
+ );
+ 
+ process(clock)
+@@ -866,18 +861,8 @@
+ -- Optional SP0256-AL2 speech synthesizer.
+ speech_rdy <= not sp0256_rdy;
+ 
+-sp0256 : entity work.sp0256
+-port map
+-(
+-	clock => clock,
+-	ce    => ce_250k,
+-	reset => speech_reset,
+-
+-	input_rdy      => sp0256_rdy,
+-	allophone      => vectrex_serial_byte_out(5 downto 0),
+-	trig_allophone => vectrex_serial_byte_rdy,
+-
+-	audio_out      => audio_speech
+-);
++-- TRX: no SP0256 (its PROM table is not redistributable); speech_mode is tied off by the core
++sp0256_rdy   <= '1';
++audio_speech <= (others => '0');
+ 
+ end SYN;

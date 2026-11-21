@@ -1,0 +1,34 @@
+Vectrex core: the machine is MiSTer-devel/Vectrex_MiSTer (https://github.com/MiSTer-devel/Vectrex_MiSTer), vendored from commit
+33a82999e2ffaede20e50693db469bf9b0f57705 (2026-11-04): Dar's Vectrex (darfpga), Sorgelig's MiSTer port, Videodr0me's 2026 rebuild (analog beam model),
+Greg Miller's MC6809 (mc6809is.v), Gideon Zweijtzer's VIA 6522 (via6522.vhd, GPL-3), Jose Tejada's JT49 (GPL-3.0-or-later, rtl/src/jt49/LICENSE).
+Licences: see rtl/src/LICENSE-Vectrex_MiSTer.txt (the repository's summary), rtl/src/GPL-2.0.txt, rtl/src/GPL-3.0.txt; every file's own header is
+authoritative. NOTE for the maintainers: Dar's vectrex.vhd carries "Educational use only / Do not redistribute synthetized file with roms /
+Do not redistribute roms whatever the form". No ROM is in this repository or in a .cor: the BIOS is loaded by the app from the person's stick.
+
+Not vendored: the MiSTer framework (sys/, Vectrex.sv), the PLL, the beam adapter and the videodr0me_fb frame buffer (SDRAM, far too large), the
+cartridge with flash/EEPROM/save support (rtl/vectrex_cartridge.vhd, replaced by rtl/trx/vectrex_cartridge.vhd: standard and PB6-banked carts up to
+64 KB in block RAM), the high-score saver and its catalogue, the SP0256-AL2 speech model and its decoded PROM table (sp0256*.vhd), both BIOS ROM
+tables (bios_rom.vhd, bios_factory_rom.vhd), overlays and the bundled game ROMs.
+
+Changes against upstream (full diff: rtl/vectrex-trims.patch, made by tools/patch_vectrex_vhd.py in the port's hand-off; every edit matched exactly once):
+  vectrex.vhd   port clk_en (24 MHz enable: the E/Q phase counter and the RAMP/BLANK delay lines count only enabled clocks, so the machine runs on the
+                host's sys_clk); the two BIOS ROMs replaced by one 8 KB RAM with a load port (bios_we/bios_waddr/bios_wdata, read back on bios_q);
+                the high-score saver and the SP0256 instance replaced by idle values; cart_q (the cartridge RAM read back, from dl_q). Must be
+                read as VHDL-2008 (as upstream on Quartus).
+
+Files (path, sha256 of the pristine upstream file at 33a82999, state):
+  1ec455eb2ef48e6d51c16d3537befbe77fe809ce8d51efdcd49fa4373dbb85d6  rtl/vectrex.vhd  (CHANGED)
+  c469eeed1458e9ed1664ee9358c59c8bad86bb34be0f3e733dccdadbd48d4857  rtl/via6522.vhd  (same)
+  3030fa5f8f9a5098185246f511d9f686556616e132418202cca1058ed6e9deca  rtl/vectrex_analog_frontend.vhd  (same)
+  17e90e9f886147cfc8e0068e8a43b30d67de6d405eb4e46711a132c92736c93e  rtl/mc6809.v  (same)
+  1850890db59461344a4ad1b56dc3084c54a6dcbd4b8f5dc55badffaded8e4b48  rtl/mc6809is.v  (same)
+  4818447856c09a7a678bcbce7866814f1efd8af0b7f365c3b8775b221fd47497  rtl/random_xor.v  (same)
+  5c9172cbe218910e4d6e24c557355f6fd2b735e68cff23fed19e4edc1270edff  rtl/jt49/jt49.v  (same)
+  4345309d017b3004650df40be9e1e24b5a4fb6d965f673f40c45aa80707168b5  rtl/jt49/jt49_bus.v  (same)
+  673c8f00033488e7da6bd4791b2467b860c3050571a8be7eb19f1969f2055fe4  rtl/jt49/jt49_cen.v  (same)
+  be68732265dc230b75c23166b89216175abf2f21250fdce9a200cdc875a5b7f7  rtl/jt49/jt49_div.v  (same)
+  512f9bcc4729017e4b4622b105e94ad4c16a509c8d45598898f11a9f2b2d8081  rtl/jt49/jt49_eg.v  (same)
+  0d37fc2272518dcce297dd66f6c6517b9c6a4e1c84a6b363c19a94f4c09f0d83  rtl/jt49/jt49_exp.v  (same)
+  da7ce1a7682c298f791b2ee24334fbcbe6bfc7c611e10094a336fdbf76a1b0fb  rtl/jt49/jt49_noise.v  (same)
+  3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986  rtl/jt49/LICENSE  (same)
+  vectrex.vhd as vendored: 3cf2a4b14bc6eb1df138eb83ad8d5c25d4574e8f77f3785a18eab474d4827520

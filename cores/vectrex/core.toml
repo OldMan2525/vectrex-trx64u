@@ -1,0 +1,9 @@
+id           = "vectrex"
+name         = "Vectrex"
+version      = "0.0.1"
+contract     = 2
+app          = "blueprint"     # the generic application (coreapp/cores/vectrex.cc)
+order        = 31              # after the cores already listed; placeholder, Alex to set
+experimental = true            # community port of MiSTer-devel/Vectrex_MiSTer: never on a release set until Alex says so
+sources      = ["cores/vectrex", ":(exclude)cores/vectrex/sim"]
+roms         = ["exec_rom.bin"]   # names only: never in the repository, the CI or a .cor; the 8 KB Vectrex BIOS from the stick (MAME vectrex.zip)
