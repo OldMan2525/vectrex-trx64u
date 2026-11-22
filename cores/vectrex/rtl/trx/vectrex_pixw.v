@@ -1,10 +1,15 @@
-// Vectrex core: the scanned vector frame buffer (vectrex_vfb.v) into a frame buffer in the DDR2 for the host's pixel layer (pix_layer.v): RGB565,
+// Vectrex core: the compositor's picture (vectrex_comp.v, RGB565) into a frame buffer in the DDR2 for the host's pixel layer (pix_layer.v):
 // COLS x LINES pixels, COLS*2 bytes a row, four buffers. Derived from the TI-99/4A port's ti99_pixw.v (written for TRX64U-MultiCore): geometry
-// 240 x 320 (the Vectrex screen is portrait 3:4), row address for COLS = 240 (128 + 64 + 32 + 16), a 16-level phosphor palette.
+// 424 x 540, row address for COLS = 424 (256 + 128 + 32 + 8), RGB565 in.
+// The DDR2 side also reads the overlay's lines for the compositor (ov_*): a request names a line; its 27 words (424 palette indices, 512 bytes a line
+// from OV_BASE) are read with e_cmd 001 and come back in order on c_rd_data with e_rd_valid; they go to the compositor's line buffer, half = line & 1.
+// A read goes before a line write (the compositor needs it within one line); a read that does not complete in 4096 ui_clk is given up, so a missing
+// read never stops the picture.
 `timescale 1ns / 1ps
 module vectrex_pixw #(
-    parameter COLS  = 240,
-    parameter LINES = 320,
+    parameter COLS  = 424,
+    parameter LINES = 540,
+    parameter [31:0] OV_BASE = 32'h01100000,   // the overlay's index plane (the app's DDR2 window + 0x100000), 512 bytes a line
     parameter X0    = 0,
     parameter Y0    = 0,
     parameter OVERLAY = 0        // 1: the first 64 rows show eight 16-bit probe words as white (1) / blue (0) blocks, 16 px wide (diagnostics)
@@ -12,7 +17,7 @@ module vectrex_pixw #(
     input  wire        sys_clk,
     input  wire        sys_rst,
     input  wire        ce_pix,          // one clock per scanned pixel; colour/hblank/vblank are those of this pixel
-    input  wire [3:0]  colour,
+    input  wire [15:0] rgb,
     input  wire        hblank,
     input  wire        vblank,
     input  wire [127:0] dbgw,       // probe words, word 0 = [127:112] on the top row group (latched at the start of each frame)
@@ -30,31 +35,20 @@ module vectrex_pixw #(
     input  wire        e_rdy,
     output reg  [127:0] e_wdf_data = 128'd0,
     output wire [15:0] e_wdf_mask,
-    output wire        e_wdf_wren
+    output wire        e_wdf_wren,
+    input  wire        e_rd_valid,
+    input  wire [127:0] c_rd_data,
+    // overlay line reads (requests in sys_clk, the line words out in ui_clk)
+    input  wire        ov_on,
+    input  wire        ov_req_tgl,
+    input  wire [9:0]  ov_req_line,
+    output reg         ov_we = 1'b0,
+    output reg  [5:0]  ov_wa = 6'd0,
+    output reg  [127:0] ov_wd = 128'd0,
+    output reg  [15:0] ov_late = 16'd0          // overlay reads given up (diagnostics; ui_clk, read through a 'two samples agree' filter)
 );
     localparam WORDS = COLS / 8;
 
-    // intensity 0..15 -> RGB565: a slightly blue white phosphor, gamma 0.8 (0 is black)
-    function [15:0] pal(input [3:0] c);
-        case (c)
-            4'd0: pal = 16'h0000;
-            4'd1: pal = 16'h18E4;
-            4'd2: pal = 16'h3186;
-            4'd3: pal = 16'h4229;
-            4'd4: pal = 16'h52AB;
-            4'd5: pal = 16'h632D;
-            4'd6: pal = 16'h73AF;
-            4'd7: pal = 16'h8431;
-            4'd8: pal = 16'h94B3;
-            4'd9: pal = 16'h9D35;
-            4'd10: pal = 16'hAD96;
-            4'd11: pal = 16'hBE18;
-            4'd12: pal = 16'hC67A;
-            4'd13: pal = 16'hD6DC;
-            4'd14: pal = 16'hDF5D;
-            4'd15: pal = 16'hEFBF;
-        endcase
-    endfunction
 
     // ------------------------------------------------------------------ sys_clk side
     reg         np = 1'b0, fpix = 1'b0;
@@ -90,7 +84,7 @@ module vectrex_pixw #(
     always @(posedge sys_clk) begin
         fpix <= 1'b0;
         if (ce_pix) begin
-            col <= pal(colour);
+            col <= rgb;
             hbl <= hblank;
             vbl <= vblank;
             np  <= 1'b1;
@@ -135,12 +129,12 @@ module vectrex_pixw #(
     // diagnostic overlay: pixel index in the window, row in the window; n_x has already counted this pixel
     reg  [127:0] dwl = 128'd0;
     wire [9:0]  ox = n_x - 10'd1 - X0;
-    wire        ov_on = (OVERLAY != 0) && (n_row < 10'd64) && (ox < 10'd256);
-    wire [15:0] ov_w = dwl[127 - 16 * n_row[5:3] -: 16];
-    wire        ov_bit = ov_w[4'd15 - ox[7:4]];
-    wire [15:0] ocol = !ov_on ? col :
+    wire        dg_on = (OVERLAY != 0) && (n_row < 10'd64) && (ox < 10'd256);
+    wire [15:0] dg_w = dwl[127 - 16 * n_row[5:3] -: 16];
+    wire        dg_bit = dg_w[4'd15 - ox[7:4]];
+    wire [15:0] ocol = !dg_on ? col :
                        (ox[3:0] == 4'd0 || ox[3:0] == 4'd15 || n_row[2:0] == 3'd0 || n_row[2:0] == 3'd7) ? 16'h0000 :
-                       ov_bit ? 16'hFFFF : 16'h001F;
+                       dg_bit ? 16'hFFFF : 16'h001F;
 
     wire        lb_we = fpix && pix_cap && n_pk == 3'd0;
     wire [6:0]  lb_wa = {half, grp};
@@ -174,8 +168,16 @@ module vectrex_pixw #(
     end
 
     // ------------------------------------------------------------------ ui_clk side
-    localparam U_IDLE = 0, U_BASE = 1, U_RD = 2, U_W1 = 3, U_W2 = 4, U_PUT = 5, U_NEXT = 6;
-    reg  [2:0]  us = U_IDLE;
+    localparam U_IDLE = 0, U_BASE = 1, U_RD = 2, U_W1 = 3, U_W2 = 4, U_PUT = 5, U_NEXT = 6, U_OR = 7, U_OW = 8;
+    reg  [3:0]  us = U_IDLE;
+    localparam OV_WORDS = (COLS + 15) / 16;     // 27: 16 indices a word
+    (* ASYNC_REG = "TRUE" *) reg [2:0] ovr_s = 3'b000;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] ovon_s = 2'b00;
+    reg         ov_seen = 1'b0;
+    reg  [9:0]  o_line = 10'd0;
+    reg  [4:0]  o_iss = 5'd0, o_got = 5'd0;
+    reg  [11:0] o_to = 12'd0;
+    wire [26:0] ov_base_w = OV_BASE[27:1];
     (* ASYNC_REG = "TRUE" *) reg [2:0] ln_s = 3'b000;
     reg         ack_r = 1'b0;
     reg  [127:0] lb_q = 128'd0;
@@ -192,7 +194,7 @@ module vectrex_pixw #(
     wire [26:0] base_w = b_q[27:1];
     wire [26:0] stride_w = s_q[27:1];
     wire [26:0] r27 = {17'd0, u_row};
-    wire [26:0] row_w = (r27 << 7) + (r27 << 6) + (r27 << 5) + (r27 << 4);   // COLS = 240 = 128 + 64 + 32 + 16
+    wire [26:0] row_w = (r27 << 8) + (r27 << 7) + (r27 << 5) + (r27 << 3);   // COLS = 424 = 256 + 128 + 32 + 8
 
     assign e_wdf_mask = 16'h0000;
     assign e_en = e_en_i;
@@ -202,6 +204,15 @@ module vectrex_pixw #(
 
     always @(posedge ui_clk) begin
         ln_s <= {ln_s[1:0], ln_tgl};
+        ovr_s <= {ovr_s[1:0], ov_req_tgl};
+        ovon_s <= {ovon_s[0], ov_on};
+        ov_we <= 1'b0;
+        if (e_rd_valid && us == U_OW || e_rd_valid && us == U_OR) begin
+            ov_we <= 1'b1;
+            ov_wa <= {o_line[0], o_got};
+            ov_wd <= c_rd_data;
+            o_got <= o_got + 5'd1;
+        end
         lb_q <= lb[rd_a];
         b_a <= fb_base;   b_b <= b_a;   if (b_a == b_b) b_q <= b_b;
         s_a <= fb_stride; s_b <= s_a;   if (s_a == s_b) s_q <= s_b;
@@ -209,7 +220,11 @@ module vectrex_pixw #(
             us <= U_IDLE; e_en_i <= 1'b0;
         end else begin
             case (us)
-                U_IDLE: if (ln_s[2] != ln_s[1]) begin
+                U_IDLE: if (ovr_s[2] != ov_seen) begin
+                    ov_seen <= ovr_s[2];
+                    o_line <= ov_req_line; o_iss <= 5'd0; o_got <= 5'd0; o_to <= 12'd0;
+                    if (ovon_s[1]) us <= U_OR;
+                end else if (ln_s[2] != ln_s[1]) begin
                     u_row <= ln_row; u_wb <= ln_wb; u_half <= ln_half; ug <= 6'd0;
                     us <= U_BASE;
                 end
@@ -235,6 +250,25 @@ module vectrex_pixw #(
                 U_NEXT: begin
                     if (ug == WORDS - 1) begin ack_r <= ln_s[2]; us <= U_IDLE; end
                     else begin ug <= ug + 6'd1; us <= U_RD; end
+                end
+                // the overlay line: OV_WORDS reads back to back, then wait for the data (or give up)
+                U_OR: begin
+                    o_to <= o_to + 12'd1;
+                    if (!e_en_i) begin
+                        e_addr <= ov_base_w + {7'd0, o_line, 8'h00} + ({22'd0, o_iss} << 3);
+                        e_cmd_i <= 3'b001;
+                        e_en_i <= 1'b1;
+                    end else if (e_rdy) begin
+                        e_en_i <= 1'b0;
+                        if (o_iss == OV_WORDS - 1) us <= U_OW;
+                        o_iss <= o_iss + 5'd1;
+                    end
+                    if (o_to == 12'hFFF) begin e_en_i <= 1'b0; ov_late <= ov_late + 16'd1; us <= U_IDLE; end
+                end
+                U_OW: begin
+                    o_to <= o_to + 12'd1;
+                    if (o_got == OV_WORDS || (e_rd_valid && o_got == OV_WORDS - 1)) us <= U_IDLE;
+                    else if (o_to == 12'hFFF) begin ov_late <= ov_late + 16'd1; us <= U_IDLE; end
                 end
                 default: us <= U_IDLE;
             endcase

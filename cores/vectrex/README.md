@@ -5,8 +5,13 @@ Early effort, not yet tested on a C64 Ultimate.
 
 - Machine: MC6809 at 1.5 MHz, VIA 6522, AY-3-8912 (jt49), 1 KB RAM, Videodr0me's analog beam model (integrators, ZERO, RAMP, BLANK delays).
   Runs on the host's sys_clk with a 24 MHz clock enable that follows the System Mode (`rtl/trx/vectrex_nco.v`).
-- Picture: `rtl/trx/vectrex_vfb.v` plots every 12 MHz beam sample into a 240 x 320 x 4 bit raster (block RAM) with phosphor decay and scans it like a
-  video chip into the DDR2 frame buffer (`vectrex_pixw.v`), shown 3 x (720 x 960) centred on 1920 x 1080. No overlays, no bloom, no dwell brightening.
+- Picture: `rtl/trx/vectrex_vfb.v` plots every 12 MHz beam sample into a 240 x 320 x 4 bit raster (block RAM). `vectrex_comp.v` makes the picture:
+  upstream's 1080p raster at half size (424 x 540), the beam raster scaled 27/16 into it with phosphor decay, and the overlay; `vectrex_pixw.v` writes
+  it to the DDR2 frame buffer (and reads the overlay's lines), shown 2 x (848 x 1080) centred on 1920 x 1080. No bloom, no dwell brightening.
+- Overlays: upstream's `.art` files (Vectrex_MiSTer `overlays/overlays.zip`, or made with its `Overlay Tools`). Put `Game.art` beside `Game.vec`
+  and it loads with the game; any `.art` can also be loaded from the Library ('Load overlay'); 'Overlay' On/Off in the settings. The app decodes the
+  1080p plane, halves it (the most opaque of each 2 x 2) and turns its RGBA palette into the compositor's entries: clear = the beam as is, a filter
+  tints the beam and shows a faint print, opaque artwork blocks the beam and shows the print. Normal orientation only (no Tate `_90CW`/`_90CCW`).
 - ROMs: the 8 KB BIOS from the stick (`exec_rom.bin`, MAME `vectrex.zip`; also `vectrex.bin`, `system.img`). Without a cartridge the BIOS runs Mine Storm.
 - Cartridges: `.vec`, `.bin`, `.gam` files up to 64 KB (PB6 bank switching for 64 KB images). No 256 KB flash carts, no EEPROM saves, no speech.
 - Controls (player 1 = C64 joystick port 2, 'Swap joysticks' setting): stick = joystick or W A S D (digital, full deflection);

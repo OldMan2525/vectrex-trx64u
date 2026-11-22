@@ -39,7 +39,8 @@ body = """    wire vx_halted, vx_running;
         .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata), .px_ev_vsync(px_ev_vsync), .px_ev_flip(px_ev_flip),
         .build(usr_access), .ddr_cal(ddr_cal),
         .dbg_re(dbg_re && dbg_trx_sel), .dbg_addr(dbg_addr[11:0]), .j_rdata(trx_j_rdata), .j_rvalid(trx_j_rvalid),
-        .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren)
+        .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren),
+        .e_rd_valid(e_rd_valid), .c_rd_data(c_rd_data)       // the overlay's line reads (vectrex_pixw)
     );
     assign c64_halted = vx_halted;
     assign c64_leds = {4'b0000, vx_running};

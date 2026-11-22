@@ -4,8 +4,9 @@
 //   vectrex_nco   the machine's 24 MHz clock enable from sys_clk (follows the System Mode)
 //   vectrex_win   the app's DMA window: the BIOS RAM (8 KB) and the cartridge RAM (64 KB)
 //   vectrex_keys  the C64 joysticks and keyboard into the two controllers
-//   vectrex_vfb   the beam into a 240 x 320 raster with phosphor decay, scanned like a video chip
-//   vectrex_pixw  that raster into the host's frame buffer in the DDR2
+//   vectrex_vfb   the beam into a 240 x 320 raster
+//   vectrex_comp  the picture: that raster scaled to 424 x 540, with the overlay (.art) and the phosphor decay
+//   vectrex_pixw  the picture into the host's frame buffer in the DDR2; it also reads the overlay's lines from the DDR2
 //   vectrex_regs  the register block at the core window
 // Everything runs in sys_clk unless noted.
 `timescale 1ns / 1ps
@@ -65,10 +66,12 @@ module vectrex_core (
     input  wire        e_rdy,
     output wire [127:0] e_wdf_data,
     output wire [15:0] e_wdf_mask,
-    output wire        e_wdf_wren
+    output wire        e_wdf_wren,
+    input  wire        e_rd_valid,
+    input  wire [127:0] c_rd_data
 );
     // ---------------------------------------------------------------- the app's settings into sys_clk
-    wire [7:0] ctrl, cfg, wbhi, wbadd, pad1, pad2;
+    wire [7:0] ctrl, cfg, wbhi, wbadd, pad1, pad2, ovctl;
     (* ASYNC_REG = "TRUE" *) reg [7:0] pad1_s1 = 8'h00, pad1_s2 = 8'h00, pad2_s1 = 8'h00, pad2_s2 = 8'h00;
     always @(posedge sys_clk) begin pad1_s1 <= pad1; pad1_s2 <= pad1_s1; pad2_s1 <= pad2; pad2_s2 <= pad2_s1; end
     wire [31:0] fb_base, fb_stride;
@@ -98,20 +101,23 @@ module vectrex_core (
     // a cycle: the address is held by the window; one write strobe on the first clock, the read data taken on the fourth, ack on the fifth
     wire sel_bios = m_adr[23:16] == 8'h01 && m_adr[15:13] == 3'b000;
     wire sel_cart = m_adr[23:16] == 8'h02;
-    wire [7:0] bios_q, cart_q;
+    wire sel_pal  = m_adr[23:16] == 8'h03 && m_adr[15:10] == 6'd0;     // the overlay palette, 1 KB (vectrex_comp)
+    wire [7:0] bios_q, cart_q, pal_rq;
+    reg        pal_we = 1'b0;
     reg  [2:0] bc = 3'd0;
     reg        bios_we = 1'b0, cart_wr = 1'b0;
     always @(posedge sys_clk) begin
-        bios_we <= 1'b0; cart_wr <= 1'b0; s_ack <= 1'b0;
+        bios_we <= 1'b0; cart_wr <= 1'b0; pal_we <= 1'b0; s_ack <= 1'b0;
         if (!m_stb) bc <= 3'd0;
         else if (!s_ack && bc != 3'd7) begin
             bc <= bc + 3'd1;
             if (bc == 3'd0 && m_we) begin
                 bios_we <= sel_bios;
                 cart_wr <= sel_cart && loading;
+                pal_we  <= sel_pal;
             end
             if (bc == 3'd4) begin
-                s_dat <= sel_bios ? bios_q : sel_cart ? cart_q : 8'hFF;
+                s_dat <= sel_bios ? bios_q : sel_cart ? cart_q : sel_pal ? pal_rq : 8'hFF;
                 s_ack <= 1'b1;
                 bc    <= 3'd7;
             end
@@ -138,7 +144,7 @@ module vectrex_core (
     wire               backup_ready_w, flash_enabled_w, cart_busy_w, cart_changed_w, t2_reload_w;
 
     vectrex vx (
-        .clock(sys_clk), .reset(rst_q), .pause(hold), .clk_en(ce24),
+        .clock(sys_clk), .reset(rst_q), .pause(hold & ~rst_q), .clk_en(ce24),   // the CPU samples reset only on its clock enables: never paused while in reset
         .bios_we(bios_we), .bios_waddr(m_adr[12:0]), .bios_wdata(m_dat), .bios_q(bios_q), .cart_q(cart_q),
         .bios_factory(1'b0), .boot_reset(1'b0), .timestamp(33'd0),
         .cart_download(loading), .cart_data(m_dat), .cart_addr({9'd0, m_adr[15:0]}), .cart_wr(cart_wr),
@@ -154,23 +160,41 @@ module vectrex_core (
 
     // ---------------------------------------------------------------- the picture
     wire        ce_pix, hblank, vblank;
-    wire [3:0]  colour;
+    wire [15:0] rgb;
     wire [15:0] plots;
+    wire [8:0]  b_row; wire [7:0] b_col; wire b_we; wire [3:0] b_wd, b_q;
     vectrex_vfb vfb (
         .clk(sys_clk), .beam_ce(beam_ce), .beam_x(beam_x), .beam_y(beam_y), .beam_z(beam_z), .beam_on(beam_on),
-        .persist(cfg_s2[2:1]), .flip_v(cfg_s2[3]), .flip_h(cfg_s2[4]),
-        .ce_pix(ce_pix), .colour(colour), .hblank(hblank), .vblank(vblank), .plots(plots)
+        .flip_v(cfg_s2[3]), .flip_h(cfg_s2[4]),
+        .b_row(b_row), .b_col(b_col), .b_we(b_we), .b_wd(b_wd), .b_q(b_q), .plots(plots)
+    );
+
+    (* ASYNC_REG = "TRUE" *) reg [1:0] ovc_s = 2'b00;
+    always @(posedge sys_clk) ovc_s <= {ovc_s[0], ovctl[0]};
+    wire        ov_req_tgl, ov_we;
+    wire [9:0]  ov_req_line;
+    wire [5:0]  ov_wa;
+    wire [127:0] ov_wd;
+    wire [15:0] ov_late;
+    vectrex_comp comp (
+        .clk(sys_clk), .persist(cfg_s2[2:1]), .ov_on(ovc_s[1]),
+        .b_row(b_row), .b_col(b_col), .b_we(b_we), .b_wd(b_wd), .b_q(b_q),
+        .pal_we(pal_we), .pal_wa(m_adr[9:0]), .pal_wd(m_dat), .pal_rq(pal_rq),
+        .ov_req_tgl(ov_req_tgl), .ov_req_line(ov_req_line), .ov_wclk(ui_clk), .ov_we(ov_we), .ov_wa(ov_wa), .ov_wd(ov_wd),
+        .ce_pix(ce_pix), .rgb(rgb), .hblank(hblank), .vblank(vblank)
     );
 
     wire        frame_tgl;
     wire [7:0]  fb_latest, fb_seq;
     wire [15:0] fb_over;
     vectrex_pixw #(.OVERLAY(0)) pixw (
-        .sys_clk(sys_clk), .sys_rst(sys_rst), .ce_pix(ce_pix), .colour(colour), .hblank(hblank), .vblank(vblank),
+        .sys_clk(sys_clk), .sys_rst(sys_rst), .ce_pix(ce_pix), .rgb(rgb), .hblank(hblank), .vblank(vblank),
         .dbgw({plots, frames, 96'd0}),
         .frame_tgl(frame_tgl), .latest(fb_latest), .seq(fb_seq), .overruns(fb_over),
         .fb_base(fb_base), .fb_stride(fb_stride), .ui_clk(ui_clk), .ui_rst(ui_rst),
-        .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren)
+        .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren),
+        .e_rd_valid(e_rd_valid), .c_rd_data(c_rd_data),
+        .ov_on(ovctl[0]), .ov_req_tgl(ov_req_tgl), .ov_req_line(ov_req_line), .ov_we(ov_we), .ov_wa(ov_wa), .ov_wd(ov_wd), .ov_late(ov_late)
     );
 
     (* ASYNC_REG = "TRUE" *) reg [2:0] ft_s = 3'b000;
@@ -221,9 +245,9 @@ module vectrex_core (
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(cw_rdata), .ack(cw_ack), .irq(cw_irq),
         .build(build), .ddr_cal(ddr_cal), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata),
         .ev_vsync(px_ev_vsync), .ev_flip(px_ev_flip), .ev_frame(ev_frame),
-        .ctrl(ctrl), .cfg(cfg), .wbhi(wbhi), .wbadd(wbadd), .pad1(pad1), .pad2(pad2), .fb_base(fb_base), .fb_stride(fb_stride),
+        .ctrl(ctrl), .cfg(cfg), .wbhi(wbhi), .wbadd(wbadd), .pad1(pad1), .pad2(pad2), .ovctl(ovctl), .fb_base(fb_base), .fb_stride(fb_stride),
         .status(status), .frames(frames), .fb_latest(fb_latest), .fb_seq(fb_seq), .fb_over(fb_over),
-        .dbg_pc(plots), .dbg_st(16'd0), .dbg_wp(16'd0), .dbg_ga(16'd0), .dbg_va(16'd0)
+        .dbg_pc(plots), .dbg_st(ov_late), .dbg_wp(16'd0), .dbg_ga(16'd0), .dbg_va(16'd0)
     );
 
     // words: 0 "VECX"  1 status  2 frames  3 beam samples drawn

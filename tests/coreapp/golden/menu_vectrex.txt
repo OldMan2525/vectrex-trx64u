@@ -9,6 +9,7 @@ area F3 Library
       filetype .vec: Run
       filetype .gam: Run
       filetype .bin: Run
+      filetype .art: Load overlay
 area F5 Vectrex
   tab 1 Vectrex
     setting Swap joysticks = Off | On (default Off, live)
@@ -16,6 +17,7 @@ area F5 Vectrex
     setting Flip vertical = Off | On (default Off, live)
     setting Flip horizontal = Off | On (default Off, live)
     setting Pad map = Default | Custom (default Default, live)
+    setting Overlay = Off | On (default On, live)
   tab 2 Input
     task Map buttons, pad 1
     task Map buttons, pad 2

@@ -5,6 +5,8 @@
 //   0A1 CFG    (reset value 0x02) b0 swap joysticks, b2:1 persistence (0 short .. 3 long, default 1), b3 flip vertical, b4 flip horizontal
 //   0A2 WBADD  added to bits 15:8 of the bus address (vectrex_win)   0A3 WBHI upper byte of the bus address (0x01 BIOS, 0x02 cartridge)
 //   0A4 STATUS b0 machine in reset, b1 held, b2 cartridge load
+//   0A5 OVCTL  b0 overlay shown (the indices from the DDR2 plane at 0x01100000, the palette behind WBHI 0x03)
+//   0B2-0B3 overlay line reads given up (diagnostics)
 //   0F4 PAD1, 0F6 PAD2  the USB pads (coreapp pad service, 16 bit low byte first, high byte unused): b0 up b1 down b2 left b3 right b4..b7 buttons 1..4
 //   0B0-0B9 diagnostics, read only, 16 bit little endian: beam samples drawn, CPU address, 0, 0, 0
 //   0A8-0A9 FRAMES   0C0 FB_LATEST   0C1 FRAME_SEQ   0C2-0C3 FB_OVERRUNS   0C4-0C7 FB_BASE (0x01D00000)   0C8-0CB FB_STRIDE (0x00100000)
@@ -26,6 +28,7 @@ module vectrex_regs (
     output wire [7:0]  cfg,
     output wire [7:0]  wbhi,
     output wire [7:0]  wbadd,
+    output wire [7:0]  ovctl,                // 0A5 OVCTL: b0 the overlay is shown (the app sets it when an .art is loaded and the setting is on)
     output wire [7:0]  pad1, pad2,           // the USB pads (app pad service): b0 up, b1 down, b2 left, b3 right, b4..b7 buttons 1..4
     output wire [31:0] fb_base, fb_stride,
     input  wire [7:0]  status,
@@ -34,7 +37,7 @@ module vectrex_regs (
     input  wire [15:0] fb_over,
     input  wire [15:0] dbg_pc, dbg_st, dbg_wp, dbg_ga, dbg_va    // diagnostic probes (read only)
 );
-    reg [7:0]  pad1_r = 8'h00, pad2_r = 8'h00;
+    reg [7:0]  pad1_r = 8'h00, pad2_r = 8'h00, ovctl_r = 8'h00;
     reg [7:0]  ctrl_r = 8'h00, cfg_r = 8'h02, wbhi_r = 8'h00, wbadd_r = 8'h00, irq_en = 8'h00, cause = 8'h00, q = 8'h00;
     reg [31:0] base_r = 32'h01D00000, stride_r = 32'h00100000;
     reg        q_p6 = 1'b0, ack_r = 1'b0;
@@ -49,7 +52,7 @@ module vectrex_regs (
 
     assign px_we = (page == 4'h6 && !win) ? we : 1'b0;
     assign px_re = (page == 4'h6 && !win) ? re : 1'b0;
-    assign pad1 = pad1_r; assign pad2 = pad2_r;
+    assign pad1 = pad1_r; assign pad2 = pad2_r; assign ovctl = ovctl_r;
     assign ctrl = ctrl_r; assign cfg = cfg_r; assign wbhi = wbhi_r; assign wbadd = wbadd_r;
     assign fb_base = base_r; assign fb_stride = stride_r;
     assign ack = ack_r;
@@ -78,6 +81,7 @@ module vectrex_regs (
                 12'h0A1: cfg_r  <= wdata;
                 12'h0A2: wbadd_r <= wdata;
                 12'h0A3: wbhi_r <= wdata;
+                12'h0A5: ovctl_r <= wdata;
                 12'h0F4: pad1_r <= wdata;   // the pad service writes 16 bits, low byte first; the high byte (0F5 / 0F7) is unused
                 12'h0F6: pad2_r <= wdata;
                 12'h0C4: base_r[7:0]    <= wdata;
@@ -101,7 +105,7 @@ module vectrex_regs (
                 12'h010: q <= irq_en; 12'h014: q <= cause;
                 12'h020: q <= ddr_cal[7:0];   12'h021: q <= ddr_cal[15:8];  12'h022: q <= ddr_cal[23:16]; 12'h023: q <= ddr_cal[31:24];
                 12'h024: q <= ddr_cal[39:32]; 12'h025: q <= ddr_cal[47:40]; 12'h026: q <= ddr_cal[55:48]; 12'h027: q <= ddr_cal[63:56];
-                12'h0A0: q <= ctrl_r; 12'h0A1: q <= cfg_r; 12'h0A2: q <= wbadd_r; 12'h0A3: q <= wbhi_r; 12'h0A4: q <= s_q; 12'h0F4: q <= pad1_r; 12'h0F6: q <= pad2_r;
+                12'h0A0: q <= ctrl_r; 12'h0A1: q <= cfg_r; 12'h0A2: q <= wbadd_r; 12'h0A3: q <= wbhi_r; 12'h0A4: q <= s_q; 12'h0A5: q <= ovctl_r; 12'h0F4: q <= pad1_r; 12'h0F6: q <= pad2_r;
                 12'h0A8: q <= f_q[7:0]; 12'h0A9: q <= f_q[15:8];
                 12'h0B0: q <= pc_q[7:0]; 12'h0B1: q <= pc_q[15:8]; 12'h0B2: q <= st_q[7:0]; 12'h0B3: q <= st_q[15:8];
                 12'h0B4: q <= wp_q[7:0]; 12'h0B5: q <= wp_q[15:8]; 12'h0B6: q <= ga_q[7:0]; 12'h0B7: q <= ga_q[15:8];
