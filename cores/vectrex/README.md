@@ -11,6 +11,8 @@ Early effort, not yet tested on a C64 Ultimate.
 - Cartridges: `.vec`, `.bin`, `.gam` files up to 64 KB (PB6 bank switching for 64 KB images). No 256 KB flash carts, no EEPROM saves, no speech.
 - Controls (player 1 = C64 joystick port 2, 'Swap joysticks' setting): stick = joystick or W A S D (digital, full deflection);
   buttons 1-4 = keys 1 2 3 4 (or Z X C V); fire and SPACE = button 4. Player 2: the other joystick, fire = button 4, F1 F3 F5 F7 = buttons 1-4.
+- USB gamepads (the app's pad service, as for the SNES/NES cores): pad 1 = player 1, pad 2 = player 2, OR-ed with the above. Default map: D-pad/stick =
+  stick, X/left = button 1, Y/top = 2, B/right = 3 (thrust in Mine Storm), A/bottom = 4 (fire); 'Map buttons, pad 1/2' on the Input tab remaps.
 
 Unverified (first hardware run): picture orientation/mirroring (settings 'Flip vertical/horizontal'), stick polarity, brightness and decay, audio level.
 

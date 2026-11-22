@@ -68,7 +68,9 @@ module vectrex_core (
     output wire        e_wdf_wren
 );
     // ---------------------------------------------------------------- the app's settings into sys_clk
-    wire [7:0] ctrl, cfg, wbhi, wbadd;
+    wire [7:0] ctrl, cfg, wbhi, wbadd, pad1, pad2;
+    (* ASYNC_REG = "TRUE" *) reg [7:0] pad1_s1 = 8'h00, pad1_s2 = 8'h00, pad2_s1 = 8'h00, pad2_s2 = 8'h00;
+    always @(posedge sys_clk) begin pad1_s1 <= pad1; pad1_s2 <= pad1_s1; pad2_s1 <= pad2; pad2_s2 <= pad2_s1; end
     wire [31:0] fb_base, fb_stride;
     (* ASYNC_REG = "TRUE" *) reg [7:0] ctrl_s1 = 8'h00, ctrl_s2 = 8'h00, cfg_s1 = 8'h02, cfg_s2 = 8'h02;
     always @(posedge sys_clk) begin
@@ -119,7 +121,7 @@ module vectrex_core (
     // ---------------------------------------------------------------- controllers
     wire [3:0] btn1, btn2;
     wire [7:0] px1, py1, px2, py2;
-    vectrex_keys kb (.keys(keys), .joy1(joy1), .joy2(joy2), .swap(cfg_s2[0]), .btn1(btn1), .btn2(btn2),
+    vectrex_keys kb (.keys(keys), .joy1(joy1), .joy2(joy2), .swap(cfg_s2[0]), .pad1(pad1_s2), .pad2(pad2_s2), .btn1(btn1), .btn2(btn2),
                      .pot_x1(px1), .pot_y1(py1), .pot_x2(px2), .pot_y2(py2));
 
     // ---------------------------------------------------------------- the machine
@@ -219,7 +221,7 @@ module vectrex_core (
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(cw_rdata), .ack(cw_ack), .irq(cw_irq),
         .build(build), .ddr_cal(ddr_cal), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata),
         .ev_vsync(px_ev_vsync), .ev_flip(px_ev_flip), .ev_frame(ev_frame),
-        .ctrl(ctrl), .cfg(cfg), .wbhi(wbhi), .wbadd(wbadd), .fb_base(fb_base), .fb_stride(fb_stride),
+        .ctrl(ctrl), .cfg(cfg), .wbhi(wbhi), .wbadd(wbadd), .pad1(pad1), .pad2(pad2), .fb_base(fb_base), .fb_stride(fb_stride),
         .status(status), .frames(frames), .fb_latest(fb_latest), .fb_seq(fb_seq), .fb_over(fb_over),
         .dbg_pc(plots), .dbg_st(16'd0), .dbg_wp(16'd0), .dbg_ga(16'd0), .dbg_va(16'd0)
     );

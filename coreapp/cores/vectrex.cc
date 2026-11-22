@@ -9,6 +9,7 @@
 #include "desc.h"
 #include "fsif.h"
 #include "cores.h"
+#include "pad.h"
 #include "vectrex_regs.h"
 
 // ---- the aperture: one 8 KB slot (or less) through the BASIC block at offset 0, read back ----------------------------------------------------------
@@ -51,16 +52,27 @@ static const RegBind b_swap    = { VECTREX_CFG, 0, 1, 0 };
 static const RegBind b_persist = { VECTREX_CFG, 1, 3, 0 };
 static const RegBind b_flipv   = { VECTREX_CFG, 3, 1, 0 };
 static const RegBind b_fliph   = { VECTREX_CFG, 4, 1, 0 };
-static const Setting settings[4] = {
+static const char *const padmap_names[] = { "Default", "Custom" };
+static const Setting settings[5] = {
     { "Swap joysticks",   onoff_names,   2, 0, WHEN_LIVE, 0, &b_swap },
     { "Phosphor decay",   persist_names, 4, 1, WHEN_LIVE, 0, &b_persist },
     { "Flip vertical",    onoff_names,   2, 0, WHEN_LIVE, 0, &b_flipv },
     { "Flip horizontal",  onoff_names,   2, 0, WHEN_LIVE, 0, &b_fliph },
+    { "Pad map",          padmap_names,  2, 0, WHEN_LIVE, "pad.set_map" },
 };
 
-static const Task tasks[2] = {
+// T156: the USB pads. Register bit n = pad_names[n] (vectrex_regs.v PAD1 / PAD2); the controller's four buttons sit in a row, the default map puts
+// them on the face buttons left to right as on the Vectrex pad: 1 = left (X), 2 = top (Y), 3 = right (B, thrust in Mine Storm), 4 = bottom (A, fire).
+static const char *const pad_names[8] = { "Up", "Down", "Left", "Right", "Button 1", "Button 2", "Button 3", "Button 4" };
+static const uint8_t pad_def[8] = { PAD_SRC_UP, PAD_SRC_DOWN, PAD_SRC_LEFT, PAD_SRC_RIGHT, PAD_D3_LEFT, PAD_D3_TOP, PAD_D3_RIGHT, PAD_D3_BOTTOM };
+static const PadSpec pad_spec = { { VECTREX_PAD1, VECTREX_PAD2 }, 8, pad_names, pad_def };
+static const char *const caps[] = { "pad" };
+
+static const Task tasks[4] = {
     { "Reset", "machine.cold_reset", 0, 0, true },
     { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
+    { "Map buttons, pad 1", "menu.pad_map_1", 0, 0, false, 0, 0, false, 0, "input" },
+    { "Map buttons, pad 2", "menu.pad_map_2", 0, 0, false, 0, 0, false, 0, "input" },
 };
 
 // ---- control -------------------------------------------------------------------------------------------------------------------------------------
@@ -145,18 +157,18 @@ const CoreDesc vectrex_desc = {
     "Vectrex Settings",
     1,
     roms, 1,
-    settings, 4,
-    tasks, 2,
+    settings, 5,
+    tasks, 4,
     filetypes, 3,
     0, 0,                                      // media slots
     // 240 x 320 (portrait 3:4) shown 3 x 3 = 720 x 960, centred on 1920 x 1080; the buffers are the core's reset values of FB_BASE / FB_STRIDE
     { 240, 320, 3, 600, 60, VECTREX_FB_ADDR, VECTREX_FB_STRIDE_BYTES, 4, VECTREX_FB_LATEST, VECTREX_FRAME_SEQ, VECTREX_FB_BASE, VECTREX_FB_STRIDE },
     { VECTREX_STATUS, VECTREX_ST_HELD, 200 },
     vectrex_init, vectrex_release, 0, 20,
-    0, 0, false,                               // no service poll
+    "pad.poll", 16, false,                     // the USB pads (T156)
     0, 0,                                      // the BIOS boots by itself (Mine Storm without a cartridge)
     vectrex_register,
-    0, 0,                                      // capabilities: none
+    caps, 1,                                   // capabilities: the USB pads
     false, false, 0, 0, 0, 0, 0, 0, 0,
     0,                                         // type script
     0,                                         // run
@@ -165,7 +177,7 @@ const CoreDesc vectrex_desc = {
     0, 0,                                      // menu_rec, menu_rec_n
     0,                                         // core_id
     report_regs, (int)(sizeof(report_regs) / sizeof(report_regs[0])),
-    0, false, 0, 0, false,                     // rawkeys, own_volume, pad, live_ms, menu_first
+    0, false, &pad_spec, 0, false,             // rawkeys, own_volume, pad, live_ms, menu_first
     0, 0,                                      // media flush / pending
     0,                                         // mount slots
     &hk_console,                               // the default hotkey map of the consoles (hk_defaults.h)

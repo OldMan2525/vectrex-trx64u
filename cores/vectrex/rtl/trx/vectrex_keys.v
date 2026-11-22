@@ -11,6 +11,8 @@ module vectrex_keys (
     input  wire [4:0]  joy1,
     input  wire [4:0]  joy2,
     input  wire        swap,
+    input  wire [7:0]  pad1,             // USB pad of player 1 / 2 (b0 up, b1 down, b2 left, b3 right, b4..b7 buttons 1..4), OR-ed with the rest
+    input  wire [7:0]  pad2,
     output wire [3:0]  btn1,             // player 1 buttons 1..4 (bit 0 = button 1), 1 = pressed
     output wire [3:0]  btn2,
     output wire [7:0]  pot_x1, pot_y1, pot_x2, pot_y2   // signed
@@ -24,11 +26,11 @@ module vectrex_keys (
     wire k_sp = keys[60];
     wire k_f1 = keys[4], k_f3 = keys[5], k_f5 = keys[6], k_f7 = keys[3];
 
-    wire u1 = ja[0] | k_w, d1 = ja[1] | k_s, l1 = ja[2] | k_a, r1 = ja[3] | k_d;
-    wire u2 = jb[0], d2 = jb[1], l2 = jb[2], r2 = jb[3];
+    wire u1 = ja[0] | k_w | pad1[0], d1 = ja[1] | k_s | pad1[1], l1 = ja[2] | k_a | pad1[2], r1 = ja[3] | k_d | pad1[3];
+    wire u2 = jb[0] | pad2[0], d2 = jb[1] | pad2[1], l2 = jb[2] | pad2[2], r2 = jb[3] | pad2[3];
 
-    assign btn1 = {k_4 | k_v | ja[4] | k_sp, k_3 | k_c, k_2 | k_x, k_1 | k_z};
-    assign btn2 = {k_f7 | jb[4], k_f5, k_f3, k_f1};
+    assign btn1 = {k_4 | k_v | ja[4] | k_sp, k_3 | k_c, k_2 | k_x, k_1 | k_z} | pad1[7:4];
+    assign btn2 = {k_f7 | jb[4], k_f5, k_f3, k_f1} | pad2[7:4];
 
     function [7:0] axis(input pos, input neg);
         axis = (pos && !neg) ? 8'h7F : (neg && !pos) ? 8'h81 : 8'h00;

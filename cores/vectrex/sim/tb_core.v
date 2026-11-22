@@ -68,6 +68,13 @@ module tb;
         // the cart stub is written only while loading: write with b2 clear must not land
         wr(17'h0A0, 8'h01); wr(17'h0A2, 8'h00); dma(13'd5, 1, 8'hEE, q); dma(13'd5, 0, 0, q);
         if (q !== cpat(5)) begin $display("FAIL cart written outside load %02x", q); errs = errs + 1; end
+        // the USB pad of player 1: button 3 (thrust in Mine Storm) and up
+        wr(17'h0F4, 8'h41); wr(17'h0F5, 8'h00); repeat (10) @(posedge sys_clk);
+        if (dut.btn1 !== 4'b0100 || dut.py1 !== 8'h7F) begin $display("FAIL pad1 btn %b pot_y %02x", dut.btn1, dut.py1); errs = errs + 1; end
+        rd(17'h0F4, q); if (q != 8'h41) begin $display("FAIL pad1 read %02x", q); errs = errs + 1; end
+        wr(17'h0F6, 8'h84); repeat (10) @(posedge sys_clk);
+        if (dut.btn2 !== 4'b1000 || dut.px2 !== 8'h81) begin $display("FAIL pad2 btn %b pot_x %02x", dut.btn2, dut.px2); errs = errs + 1; end
+        wr(17'h0F4, 8'h00); wr(17'h0F6, 8'h00);
         wr(17'h0A0, 8'h00);                       // run
         #12_000_000;                              // 12 ms: a few scans
         rd(17'h0B0, id0); rd(17'h0B1, id1);

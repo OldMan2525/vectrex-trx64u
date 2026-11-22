@@ -11,6 +11,8 @@
 #define VECTREX_WBHI       0x0A3          // upper byte of the bus address behind the ROM aperture
 #define VECTREX_STATUS     0x0A4          // b0 the machine is in reset, b1 held (Freeze), b2 cartridge load
 #define VECTREX_ST_HELD    0x02
+#define VECTREX_PAD1       0x0F4          // 16 bit, low byte first: the USB pad of player 1 (T156): b0 up, b1 down, b2 left, b3 right, b4..b7 buttons 1..4
+#define VECTREX_PAD2       0x0F6
 #define VECTREX_FB_LATEST  0x0C0          // b7 valid, b1:0 the buffer of the newest complete frame
 #define VECTREX_FRAME_SEQ  0x0C1
 #define VECTREX_FB_BASE    0x0C4          // 32 bit, DDR2 byte address of buffer 0 (reset value 0x01D00000)

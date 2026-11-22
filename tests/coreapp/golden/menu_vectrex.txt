@@ -15,6 +15,10 @@ area F5 Vectrex
     setting Phosphor decay = Short | Normal | Long | Very long (default Normal, live)
     setting Flip vertical = Off | On (default Off, live)
     setting Flip horizontal = Off | On (default Off, live)
+    setting Pad map = Default | Custom (default Default, live)
+  tab 2 Input
+    task Map buttons, pad 1
+    task Map buttons, pad 2
 area F8 System (shifted)
   tab 1 System
     heading Actions
