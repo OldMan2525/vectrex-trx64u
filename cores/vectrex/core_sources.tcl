@@ -7,10 +7,9 @@ set l2_dcp [file join $bdir layer2_vectrex_ooc.dcp]
 create_project -in_memory -part $part
 set_property target_language Verilog [current_project]
 read_vhdl -vhdl2008 [list $vx/rtl/src/via6522.vhd $vx/rtl/src/vectrex_analog_frontend.vhd $vx/rtl/trx/vectrex_cartridge.vhd $vx/rtl/src/vectrex.vhd]
-set files [list]
-foreach f [concat [glob $vx/rtl/src/*.v] [glob $vx/rtl/src/jt49/*.v] [glob $vx/rtl/trx/*.v]] { lappend files $f }
-lappend files $vx/layer2_vectrex.v
-read_verilog $files
+# upstream's Verilog as SystemVerilog, as Quartus reads it for MiSTer (mc6809is.v declares regs inside unnamed blocks)
+read_verilog -sv [concat [glob $vx/rtl/src/*.v] [glob $vx/rtl/src/jt49/*.v]]
+read_verilog [concat [glob $vx/rtl/trx/*.v] [list $vx/layer2_vectrex.v]]
 synth_design -top layer2_vectrex -part $part -mode out_of_context
 write_checkpoint -force $l2_dcp
 report_utilization -file $bdir/utilization_vectrex_synth.rpt
