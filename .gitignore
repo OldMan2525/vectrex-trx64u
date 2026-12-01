@@ -1,0 +1,21 @@
+# ROMs / BIOS / cartridges: never commit
+*.rom
+*.bin
+*.vec
+*.gam
+*.art
+*.zip
+*.img
+cores/vectrex/roms/
+cores/vectrex/sim/rom/
+# build outputs
+*.bit
+*.dcp
+*.cor
+*.cfw
+*.jou
+*.log
+*.rpt
+.Xil/
+build_*/
+dist/
