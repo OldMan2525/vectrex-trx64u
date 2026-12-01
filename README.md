@@ -25,6 +25,9 @@ Tag `vX.Y.Z` = built and tested against host `X.Y.Z`. Host upgrades get a branch
 pre-releases use `vX.Y.Z-rc.N`.
 
 ## Credits and licence
+This core is for non-commercial use, under the terms of Dar (darfpga) quoted in [DAR-NOTICE](DAR-NOTICE). Provenance of every upstream file: [PROVENANCE.md](PROVENANCE.md).
+`tools/check_no_roms.sh` checks that no ROM content is in the tree (run it before every release).
+
 See [CREDITS.md](CREDITS.md). Licence: GPL-3.0 ([LICENSE](LICENSE), copied from `cores/vectrex/rtl/src/GPL-3.0.txt`), the
 licence of the Vectrex_MiSTer integration (GPL-2.0-or-later parts combine into GPL-3), JT49 and the VIA 6522.
 Each vendored file keeps its own header, which is authoritative.
