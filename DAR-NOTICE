@@ -1,0 +1,19 @@
+Terms of Dar (darfpga) for the Vectrex machine, quoted word for word from the header of cores/vectrex/rtl/src/vectrex.vhd (lines 1 to 10; the same terms are
+repeated in Vectrex_MiSTer's licensing summary, cores/vectrex/rtl/src/LICENSE-Vectrex_MiSTer.txt: "Dar's Vectrex and SP0256 VHDL sources retain their
+original educational-use and redistribution notices."):
+
+---------------------------------------------------------------------------------
+-- Vectrex by Dar (darfpga@aol.fr) (27/12/2017)
+-- http://darfpga.blogspot.fr
+-- MiSTer adaptation by Sorgelig (15/04/2018)
+-- Enhanced core rebuild by Videodr0me (07/10/2026)
+---------------------------------------------------------------------------------
+-- Educational use only
+-- Do not redistribute synthetized file with roms
+-- Do not redistribute roms whatever the form
+-- Use at your own risk
+
+This core is for non-commercial use, under the terms of Dar (darfpga) quoted above. No ROM is in this repository, in a .cor or in a release:
+the Vectrex BIOS and the cartridges are supplied by the user (tools/check_no_roms.sh checks the tree). Dar's file is changed in this repository
+(see PROVENANCE.md and cores/vectrex/rtl/vectrex-trims.patch); the header, with Dar's terms and every credit line, is kept unchanged.
+Rights holders who see a problem with any part listed here: please contact us, and we remove the part concerned.

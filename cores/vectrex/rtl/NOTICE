@@ -32,3 +32,5 @@ Files (path, sha256 of the pristine upstream file at 33a82999, state):
   da7ce1a7682c298f791b2ee24334fbcbe6bfc7c611e10094a336fdbf76a1b0fb  rtl/jt49/jt49_noise.v  (same)
   3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986  rtl/jt49/LICENSE  (same)
   vectrex.vhd as vendored: 3cf2a4b14bc6eb1df138eb83ad8d5c25d4574e8f77f3785a18eab474d4827520
+
+See also: DAR-NOTICE (Dar's terms, quoted), PROVENANCE.md (terms and hashes per file).
