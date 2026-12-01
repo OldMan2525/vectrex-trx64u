@@ -1,10 +1,10 @@
 # Vectrex for TRX64U-MultiCore
 
-GCE / Milton Bradley Vectrex core for the Commander/C64 Ultimate "TRX64U-MultiCore" host by Alex Damhuis (Jondalar),
+GCE / Milton Bradley Vectrex core for the C64 Ultimate "TRX64U-MultiCore" host by Alex Damhuis (Jondalar),
 ported from [Vectrex_MiSTer](https://github.com/MiSTer-devel/Vectrex_MiSTer). Details of the machine, controls and
 overlays: [`cores/vectrex/README.md`](cores/vectrex/README.md).
 
-**Status: experimental, not yet tested on hardware.**
+**Status: working.** Tested on a C64 Ultimate with TRX64U-MultiCore host 0.2.0 (release build `8ab3f168`). Bugs may remain: please report them in [Issues](../../issues).
 
 ## Install
 Download `vectrex.cor` from the [Releases](../../releases/latest) page and copy it to the stick as the host instructs
@@ -34,4 +34,3 @@ Each vendored file keeps its own header, which is authoritative.
 
 Licence caveat: Dar's `vectrex.vhd` carries "Educational use only / Do not redistribute synthetized file with roms /
 Do not redistribute roms whatever the form" (see `cores/vectrex/rtl/NOTICE`). The `.cor` contains no ROM.
-TODO(user): decide whether to ask Dar (darfpga@aol.fr) / Alex before publishing a `.cor` or the source (cf. decision D7 for Defender).
