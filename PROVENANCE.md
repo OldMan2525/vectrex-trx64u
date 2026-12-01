@@ -46,3 +46,10 @@ The host (layer 1) and its shell are not stored here; the core is built inside t
 
 cores/vectrex/rtl/trx/vectrex_core.v, vectrex_comp.v, vectrex_keys.v, vectrex_vfb.v, vectrex_cartridge.vhd, cores/vectrex/sim/, synth_check.tcl,
 core_sources.tcl, coreapp/cores/vectrex_regs.h, tests/: OldMan2525, with Claude (Anthropic) as coding assistant; GPL-3.0 (LICENSE).
+
+## Permission from Alex Damhuis (2026-12-01)
+
+Alex Damhuis, author of TRX64U-MultiCore, gave permission in writing (private channel, 2026-12-01) to use the
+files he wrote together with Dar's files under Dar's terms: "Makes sense. You have permission to use my code hereby."
+This covers only the files written by Alex. Third-party GPL files in this core keep their own licences, as in the
+MiSTer distribution of the same core.
