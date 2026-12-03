@@ -51,6 +51,8 @@ end vectrex_cartridge;
 architecture rtl of vectrex_cartridge is
 	type cart_memory_t is array(0 to 65535) of std_logic_vector(7 downto 0);
 	signal cart_memory    : cart_memory_t;
+	attribute ram_style : string;
+	attribute ram_style of cart_memory : signal is "block";
 	signal download_q     : std_logic := '0';
 	signal cart_present_q : std_logic := '0';
 	signal addr_mask      : std_logic_vector(15 downto 0) := (others => '0');

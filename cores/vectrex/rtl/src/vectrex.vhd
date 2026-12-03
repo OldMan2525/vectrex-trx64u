@@ -185,6 +185,8 @@ signal rom_do         : std_logic_vector( 7 downto 0);
 signal rom_fixed_do   : std_logic_vector( 7 downto 0);
 type bios_memory_t is array(0 to 8191) of std_logic_vector(7 downto 0);   -- TRX
 signal bios_memory    : bios_memory_t;
+attribute ram_style : string;                            -- TRX
+attribute ram_style of bios_memory : signal is "block";
 signal rom_factory_do : std_logic_vector( 7 downto 0);
 
 signal cart_cs  : std_logic;
@@ -678,7 +680,7 @@ port map
 );
 
 
-via6522_inst : entity work.via6522
+via6522_inst : entity work.vectrex_via6522   -- TRX: renamed, see via6522.vhd
 port map(
 	clock    => clock,
 	-- VIA PHI2 follows the 6809 E clock.

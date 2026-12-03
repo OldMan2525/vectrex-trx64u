@@ -7,6 +7,8 @@
 //   vectrex_vfb   the beam into a 240 x 320 raster
 //   vectrex_comp  the picture: that raster scaled to 424 x 540, with the overlay (.art) and the phosphor decay
 //   vectrex_pixw  the picture into the host's frame buffer in the DDR2; it also reads the overlay's lines from the DDR2
+// Smooth vectors (VMODE b0): vectrex_strokes turns the beam into stroke lists, vectrex_smooth draws them anti-aliased into an 848 x 1080 picture
+// with the overlay at full size; it owns the DDR2 port while it is on (the standard picture's writer waits).
 //   vectrex_regs  the register block at the core window
 // Everything runs in sys_clk unless noted.
 `timescale 1ns / 1ps
@@ -71,7 +73,8 @@ module vectrex_core (
     input  wire [127:0] c_rd_data
 );
     // ---------------------------------------------------------------- the app's settings into sys_clk
-    wire [7:0] ctrl, cfg, wbhi, wbadd, pad1, pad2, ovctl;
+    wire [7:0] ctrl, cfg, wbhi, wbadd, pad1, pad2, ovctl, vxmode;
+    wire [31:0] fb2_base, fb2_stride;
     (* ASYNC_REG = "TRUE" *) reg [7:0] pad1_s1 = 8'h00, pad1_s2 = 8'h00, pad2_s1 = 8'h00, pad2_s2 = 8'h00;
     always @(posedge sys_clk) begin pad1_s1 <= pad1; pad1_s2 <= pad1_s1; pad2_s1 <= pad2; pad2_s2 <= pad2_s1; end
     wire [31:0] fb_base, fb_stride;
@@ -192,9 +195,41 @@ module vectrex_core (
         .dbgw({plots, frames, 96'd0}),
         .frame_tgl(frame_tgl), .latest(fb_latest), .seq(fb_seq), .overruns(fb_over),
         .fb_base(fb_base), .fb_stride(fb_stride), .ui_clk(ui_clk), .ui_rst(ui_rst),
-        .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren),
-        .e_rd_valid(e_rd_valid), .c_rd_data(c_rd_data),
+        .e_addr(st_e_addr), .e_cmd(st_e_cmd), .e_en(st_e_en), .e_rdy(e_rdy & ~sm_on), .e_wdf_data(st_e_wdf_data), .e_wdf_mask(st_e_wdf_mask),
+        .e_wdf_wren(st_e_wdf_wren), .e_rd_valid(e_rd_valid & ~sm_on), .c_rd_data(c_rd_data),
         .ov_on(ovctl[0]), .ov_req_tgl(ov_req_tgl), .ov_req_line(ov_req_line), .ov_we(ov_we), .ov_wa(ov_wa), .ov_wd(ov_wd), .ov_late(ov_late)
+    );
+
+    // ---------------------------------------------------------------- smooth vectors (VMODE b0)
+    wire [26:0] st_e_addr; wire [2:0] st_e_cmd; wire st_e_en; wire [127:0] st_e_wdf_data; wire [15:0] st_e_wdf_mask; wire st_e_wdf_wren;
+    wire [26:0] sm_e_addr; wire [2:0] sm_e_cmd; wire sm_e_en; wire [127:0] sm_e_wdf_data; wire [15:0] sm_e_wdf_mask; wire sm_e_wdf_wren;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] smo_s = 2'b00;
+    always @(posedge ui_clk) smo_s <= {smo_s[0], vxmode[0]};
+    wire sm_on = smo_s[1];
+    assign e_addr     = sm_on ? sm_e_addr     : st_e_addr;
+    assign e_cmd      = sm_on ? sm_e_cmd      : st_e_cmd;
+    assign e_en       = sm_on ? sm_e_en       : st_e_en;
+    assign e_wdf_data = sm_on ? sm_e_wdf_data : st_e_wdf_data;
+    assign e_wdf_mask = sm_on ? sm_e_wdf_mask : st_e_wdf_mask;
+    assign e_wdf_wren = sm_on ? sm_e_wdf_wren : st_e_wdf_wren;
+
+    wire [1:0]  sl_rl, sl_cl, sl_pl; wire [9:0] sl_ri; wire [71:0] sl_rq;
+    wire        sl_ftgl; wire [10:0] sl_cn, sl_pn; wire [15:0] sl_drop, sl_frames;
+    vectrex_strokes strokes (
+        .clk(sys_clk), .beam_ce(beam_ce), .beam_x(beam_x), .beam_y(beam_y), .beam_z(beam_z), .beam_on(beam_on),
+        .t2_reload(t2_reload_w), .t2_period(t2_period_w), .flip_v(cfg_s2[3]), .flip_h(cfg_s2[4]),
+        .rclk(ui_clk), .r_list(sl_rl), .r_idx(sl_ri), .r_q(sl_rq),
+        .frame_tgl(sl_ftgl), .cur_list(sl_cl), .prev_list(sl_pl), .cur_n(sl_cn), .prev_n(sl_pn), .dropped(sl_drop), .frames(sl_frames)
+    );
+    wire [7:0]  sm_latest, sm_seq; wire [15:0] sm_time; wire sm_done;
+    vectrex_smooth smooth (
+        .clk(ui_clk), .rst(ui_rst | ~sm_on), .enable(vxmode[0]), .persist(cfg[2:1]), .ov_on(ovctl[0]), .glow(vxmode[5:2]),
+        .fb_base(fb2_base), .fb_stride(fb2_stride),
+        .frame_tgl(sl_ftgl), .cur_list(sl_cl), .prev_list(sl_pl), .cur_n(sl_cn), .prev_n(sl_pn), .r_list(sl_rl), .r_idx(sl_ri), .r_q(sl_rq),
+        .pal_clk(sys_clk), .pal_we(pal_we), .pal_wa(m_adr[9:0]), .pal_wd(m_dat),
+        .latest(sm_latest), .seq(sm_seq), .done_tgl(sm_done), .render_t(sm_time),
+        .e_addr(sm_e_addr), .e_cmd(sm_e_cmd), .e_en(sm_e_en), .e_rdy(e_rdy & sm_on), .e_wdf_data(sm_e_wdf_data), .e_wdf_mask(sm_e_wdf_mask),
+        .e_wdf_wren(sm_e_wdf_wren), .e_rd_valid(e_rd_valid & sm_on), .c_rd_data(c_rd_data)
     );
 
     (* ASYNC_REG = "TRUE" *) reg [2:0] ft_s = 3'b000;
@@ -245,9 +280,10 @@ module vectrex_core (
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(cw_rdata), .ack(cw_ack), .irq(cw_irq),
         .build(build), .ddr_cal(ddr_cal), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata),
         .ev_vsync(px_ev_vsync), .ev_flip(px_ev_flip), .ev_frame(ev_frame),
-        .ctrl(ctrl), .cfg(cfg), .wbhi(wbhi), .wbadd(wbadd), .pad1(pad1), .pad2(pad2), .ovctl(ovctl), .fb_base(fb_base), .fb_stride(fb_stride),
+        .ctrl(ctrl), .cfg(cfg), .wbhi(wbhi), .wbadd(wbadd), .pad1(pad1), .pad2(pad2), .ovctl(ovctl),
+        .fb2_base(fb2_base), .fb2_stride(fb2_stride), .vmode(vxmode), .fb2_latest(sm_latest), .fb2_seq(sm_seq), .fb2_time(sm_time), .fb_base(fb_base), .fb_stride(fb_stride),
         .status(status), .frames(frames), .fb_latest(fb_latest), .fb_seq(fb_seq), .fb_over(fb_over),
-        .dbg_pc(plots), .dbg_st(ov_late), .dbg_wp(16'd0), .dbg_ga(16'd0), .dbg_va(16'd0)
+        .dbg_pc(plots), .dbg_st(ov_late), .dbg_wp(sl_drop), .dbg_ga(16'd0), .dbg_va(16'd0)
     );
 
     // words: 0 "VECX"  1 status  2 frames  3 beam samples drawn

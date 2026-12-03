@@ -84,7 +84,7 @@ module vectrex_comp #(
     endfunction
 
     // the overlay line buffer: two lines of 32 words (27 used)
-    reg [127:0] ovbuf [0:63];
+    (* ram_style = "distributed" *) reg [127:0] ovbuf [0:63];   // small: LUT RAM (block RAM is nearly full in the flat build)
     always @(posedge ov_wclk) if (ov_we) ovbuf[ov_wa] <= ov_wd;
     reg [127:0] ovw = 128'd0;
 
@@ -133,7 +133,10 @@ module vectrex_comp #(
     end
 
     // ------------------------------------------------------------------ the palette: four byte lanes of 256 entries
-    reg [7:0] pl0 [0:255], pl1 [0:255], pl2 [0:255], pl3 [0:255];
+    (* ram_style = "distributed" *) reg [7:0] pl0 [0:255];
+    (* ram_style = "distributed" *) reg [7:0] pl1 [0:255];
+    (* ram_style = "distributed" *) reg [7:0] pl2 [0:255];
+    (* ram_style = "distributed" *) reg [7:0] pl3 [0:255];
     integer k;
     initial begin
         for (k = 0; k < 256; k = k + 1) begin pl0[k] = 8'h00; pl1[k] = 8'h00; pl2[k] = 8'h00; pl3[k] = 8'h00; end

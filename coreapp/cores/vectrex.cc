@@ -9,9 +9,9 @@
 // per plane (width, height, layer, role, index bits 4/6/8, flags, palette entries, palette and payload offsets and sizes, ...), a palette of
 // 2^bits RGBA entries per plane and the plane's rows: each row a record (u16 bit count, the bits LSB first, padded to 8 bytes) of packets:
 // header byte 0nnnnnnn = n+1 literal indices, 10nnnnnn = one index repeated n+1 times, 11nnnnnn = n+1 indices copied from the row above.
-// We use the 1080p plane (1360 x 1080; Normal artwork 846 x 1080 at x 257) at half size: 424 x 540 indices (the core's frame, vectrex_comp.v),
-// each the most opaque of its 2 x 2 source pixels (so thin opaque lines and lettering survive), and turn the palette into the compositor's
-// {base, gain} entries. Rotated (Tate, _90CW / _90CCW) artwork is not supported: the core shows the Normal orientation only.
+// We use the 1080p plane (1360 x 1080; Normal artwork 846 x 1080 at x 257) twice: at half size, 424 x 540 indices for the standard picture
+// (vectrex_comp.v), each the most opaque of its 2 x 2 source pixels (so thin opaque lines and lettering survive), and at full size, 848 x 1080
+// (source x 257 .. 1104) for the smooth picture (vectrex_smooth.v); the palette becomes the compositors' {base, gain} entries. Rotated (Tate, _90CW / _90CCW) artwork is not supported: the core shows the Normal orientation only.
 #define ART_W        1360
 #define ART_H        1080
 #define ART_X0       257
@@ -19,6 +19,8 @@
 #define OV_H         540
 #define OV_STRIDE    512u
 #define OV_LINE_BYTES 432u                       // 27 words: what the core reads of a line
+#define OVF_W        848                         // the full-size plane (vectrex_smooth.v): 848 indices, 1024 bytes a line
+#define OVF_STRIDE   1024u
 
 struct ArtReader {                               // sequential reads from the file (the decoder never seeks backwards inside the payload)
     bool (*read)(void *ctx, uint32_t off, void *buf, uint32_t n);
@@ -114,9 +116,11 @@ static void art_entry(uint8_t r, uint8_t g, uint8_t b, uint8_t a, uint8_t out[4]
 }
 static const uint8_t art_phosphor_entry[4] = { 0x00, 0x00, 0xBF, 0xEF };   // base 0, gain 0xEFBF (R 29, G 61, B 31): entry 0 without an overlay
 
-// Decodes the 1080p plane: `line(ctx, y, idx)` gets the 424 + 8 indices of output line y (0..539) in order; pal gets 256 compositor entries.
+// Decodes the 1080p plane: `line(ctx, y, idx, row_a, row_b)` gets the 424 + 8 indices of half-size line y (0..539) in order, and the 848
+// full-size indices of rows 2y and 2y + 1; pal gets 256 compositor entries.
 // 0 = done; otherwise msg says why.
-static int art_decode(const ArtReader &r, void (*line)(void *ctx, int y, const uint8_t *idx), void *lctx, uint8_t pal[1024], char *msg, int msglen)
+static int art_decode(const ArtReader &r, void (*line)(void *ctx, int y, const uint8_t *idx, const uint8_t *row_a, const uint8_t *row_b), void *lctx,
+                      uint8_t pal[1024], char *msg, int msglen)
 {
     static uint8_t hdr[64], d[48], rowa[ART_W], rowb[ART_W], out[OV_LINE_BYTES], rgba[1024];
     static ArtStream st;
@@ -159,7 +163,7 @@ static int art_decode(const ArtReader &r, void (*line)(void *ctx, int y, const u
             out[x] = best;
         }
         memset(out + OV_W, out[OV_W - 1], OV_LINE_BYTES - OV_W);
-        line(lctx, y, out);
+        line(lctx, y, out, rowa + ART_X0, rowb + ART_X0);
     }
     return 0;
 }
@@ -172,6 +176,7 @@ static int art_decode(const ArtReader &r, void (*line)(void *ctx, int y, const u
 #include "fsif.h"
 #include "cores.h"
 #include "pad.h"
+#include "video.h"
 #include "vectrex_regs.h"
 
 // ---- the aperture: one 8 KB slot (or less) through the BASIC block at offset 0, read back ----------------------------------------------------------
@@ -215,13 +220,18 @@ static const RegBind b_persist = { VECTREX_CFG, 1, 3, 0 };
 static const RegBind b_flipv   = { VECTREX_CFG, 3, 1, 0 };
 static const RegBind b_fliph   = { VECTREX_CFG, 4, 1, 0 };
 static const char *const padmap_names[] = { "Default", "Custom" };
-static const Setting settings[6] = {
+static const char *const vectors_names[] = { "Standard", "Smooth" };
+static const char *const glow_names[] = { "Off", "Low", "High", "Max" };   // smooth vectors only (vectrex_glow.v)
+static const Setting settings[9] = {
     { "Swap joysticks",   onoff_names,   2, 0, WHEN_LIVE, 0, &b_swap },
     { "Phosphor decay",   persist_names, 4, 1, WHEN_LIVE, 0, &b_persist },
     { "Flip vertical",    onoff_names,   2, 0, WHEN_LIVE, 0, &b_flipv },
     { "Flip horizontal",  onoff_names,   2, 0, WHEN_LIVE, 0, &b_fliph },
     { "Pad map",          padmap_names,  2, 0, WHEN_LIVE, "pad.set_map" },
     { "Overlay",          onoff_names,   2, 1, WHEN_LIVE, "vectrex.set_overlay" },
+    { "Vectors",          vectors_names, 2, 0, WHEN_LIVE, "vectrex.set_vectors" },
+    { "Bloom",            glow_names,    4, 0, WHEN_LIVE, "vectrex.set_bloom" },
+    { "Halo",             glow_names,    4, 0, WHEN_LIVE, "vectrex.set_halo" },
 };
 
 // T156: the USB pads. Register bit n = pad_names[n] (vectrex_regs.v PAD1 / PAD2); the controller's four buttons sit in a row, the default map puts
@@ -242,6 +252,7 @@ static const Task tasks[4] = {
 // The index plane goes into the DDR2 (the app's window + 0x100000 = 0x01100000, 512 bytes a line: vectrex_pixw.v OV_BASE), the 256 compositor
 // entries into the core's palette (1 KB behind WBHI 0x03, read back). OVCTL b0 shows it while the 'Overlay' setting is On and one is loaded.
 #define OV_DDR_OFF 0x00100000u
+#define OVF_DDR_OFF 0x00200000u                  // the full-size plane: 0x01200000 (vectrex_smooth.v OV_BASE)
 static uint8_t g_ov_pal[1024];
 static bool g_ov_loaded, g_ov_on = true;
 static char g_ov_name[64];
@@ -259,7 +270,13 @@ static int ov_apply(CoreCtx *c, char *msg, int msglen)
 }
 
 static bool ov_read(void *ctx, uint32_t off, void *buf, uint32_t n) { return ((CoreFile *)ctx)->read(off, buf, n); }
-static void ov_line(void *ctx, int y, const uint8_t *idx) { ((CoreCtx *)ctx)->io->ddr_write(OV_DDR_OFF + (uint32_t)y * OV_STRIDE, idx, OV_LINE_BYTES); }
+static void ov_line(void *ctx, int y, const uint8_t *idx, const uint8_t *row_a, const uint8_t *row_b)
+{
+    CoreIo *io = ((CoreCtx *)ctx)->io;
+    io->ddr_write(OV_DDR_OFF + (uint32_t)y * OV_STRIDE, idx, OV_LINE_BYTES);
+    io->ddr_write(OVF_DDR_OFF + (uint32_t)(2 * y) * OVF_STRIDE, row_a, OVF_W);
+    io->ddr_write(OVF_DDR_OFF + (uint32_t)(2 * y + 1) * OVF_STRIDE, row_b, OVF_W);
+}
 
 // Loads an .art file (quiet = true: a missing file is no error, as for the automatic overlay of a game)
 static int ov_load(CoreCtx *c, const char *path, bool quiet, char *msg, int msglen)
@@ -303,6 +320,26 @@ static int ov_for_game(CoreCtx *c, const char *path, char *msg, int msglen)
 static int op_set_overlay(CoreCtx *c, const OpArgs &a, OpOut &o) { g_ov_on = a.i(0) != 0; return ov_apply(c, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
 static int op_overlay(CoreCtx *c, const OpArgs &a, OpOut &o) { return ov_load(c, a.s(0), false, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
 static const ArgSpec ov_on_arg[] = { ARG_INT("value", 0, 1) };
+static const ArgSpec glow_arg[] = { ARG_INT("value", 0, 3) };
+
+// ---- vectors: Standard (the 424 x 540 picture) or Smooth (848 x 1080, vectrex_smooth.v) -----------------------------------------------------
+// The core's VXMODE b0 picks the gateware; Video::select_picture shows the matching picture (as the C128 does for its two video chips).
+static bool g_smooth;
+static int g_bloom, g_halo;                                // VXMODE b3:2, b5:4 (the smooth picture's glow)
+static uint8_t vx_value() { return (uint8_t)((g_smooth ? 1 : 0) | ((g_bloom & 3) << 2) | ((g_halo & 3) << 4)); }
+static void vectors_apply(CoreCtx *c)
+{
+    c->io->wr(VECTREX_VXMODE, vx_value());
+    if (!c->video) return;
+    c->video->select_picture(g_smooth ? 1 : 0);
+    if (c->started && !c->menu_open && !c->frozen) c->video->show();
+}
+static int op_set_vectors(CoreCtx *c, const OpArgs &a, OpOut &) { g_smooth = a.i(0) != 0; vectors_apply(c); return OPE_OK; }
+static int op_set_bloom(CoreCtx *c, const OpArgs &a, OpOut &) { g_bloom = a.i(0) & 3; c->io->wr(VECTREX_VXMODE, vx_value()); return OPE_OK; }
+static int op_set_halo(CoreCtx *c, const OpArgs &a, OpOut &) { g_halo = a.i(0) & 3; c->io->wr(VECTREX_VXMODE, vx_value()); return OPE_OK; }
+// the smooth picture: 848 x 1080 at 1:1, centred; four buffers at FB2_BASE / FB2_STRIDE (the core's reset values)
+static const VideoDesc smooth_video = { 848, 1080, 1, 536, 0, VECTREX_FB2_ADDR, VECTREX_FB2_STRIDE_BYTES, 4,
+                                        VECTREX_FB2_LATEST, VECTREX_FRAME2_SEQ, VECTREX_FB2_BASE, VECTREX_FB2_STRIDE, 0, 0, 0 };
 
 // ---- control -------------------------------------------------------------------------------------------------------------------------------------
 static int vectrex_init(CoreCtx *c, char *, int)
@@ -314,6 +351,7 @@ static int vectrex_init(CoreCtx *c, char *, int)
 static int vectrex_release(CoreCtx *c, char *msg, int msglen)
 {
     if (g_ov_loaded) ov_apply(c, msg, msglen);             // a reloaded core starts with the power-up palette and the overlay off
+    c->io->wr(VECTREX_VXMODE, vx_value());                 // ... and with standard vectors, no glow
     c->io->wr(VECTREX_CTRL, 0);
     c->io->mode_reset(false);
     return 0;
@@ -376,6 +414,9 @@ static void vectrex_register(OpRegistry &r)
     r.add_op("vectrex.run", run_args, 1, op_run);
     r.add_op("vectrex.overlay", run_args, 1, op_overlay);
     r.add_op("vectrex.set_overlay", ov_on_arg, 1, op_set_overlay);
+    r.add_op("vectrex.set_vectors", ov_on_arg, 1, op_set_vectors);
+    r.add_op("vectrex.set_bloom", glow_arg, 1, op_set_bloom);
+    r.add_op("vectrex.set_halo", glow_arg, 1, op_set_halo);
 }
 
 // T162 D3: the state block of the bug report. Side-effect-free reads only.
@@ -394,7 +435,7 @@ const CoreDesc vectrex_desc = {
     "Vectrex Settings",
     1,
     roms, 1,
-    settings, 6,
+    settings, 9,
     tasks, 4,
     filetypes, 4,
     0, 0,                                      // media slots
@@ -419,7 +460,7 @@ const CoreDesc vectrex_desc = {
     0, 0,                                      // media flush / pending
     0,                                         // mount slots
     &hk_console,                               // the default hotkey map of the consoles (hk_defaults.h)
-    0, false, 0,                               // alt_video, no_tone, rom_key
+    &smooth_video, false, 0,                   // alt_video (the smooth picture), no_tone, rom_key
     0,                                         // machine_info
 };
 #endif   // VECTREX_ART_TEST

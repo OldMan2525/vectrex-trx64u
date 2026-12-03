@@ -74,7 +74,7 @@ module vectrex_vfb #(
     wire [3:0] q [0:NB-1];
     genvar b;
     generate for (b = 0; b < NB; b = b + 1) begin : bank
-        reg [3:0] mem [0:16383];
+        (* ram_style = "block" *) reg [3:0] mem [0:16383];
         integer i;
         initial for (i = 0; i < 16384; i = i + 1) mem[i] = 4'd0;     // block RAM powers up as 0; this says so to the simulator
         reg [3:0] qa = 4'd0, qb = 4'd0;

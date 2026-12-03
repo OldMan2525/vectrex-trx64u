@@ -1,0 +1,27 @@
+Vectrex F1/home 0 task:Reset
+Vectrex F1/home 1 task:Reload ROMs, reset
+Vectrex F5/settings 0 set:Swap joysticks
+Vectrex F5/settings 1 set:Phosphor decay
+Vectrex F5/settings 2 set:Flip vertical
+Vectrex F5/settings 3 set:Flip horizontal
+Vectrex F5/settings 4 set:Pad map
+Vectrex F5/settings 5 set:Overlay
+Vectrex F5/settings 6 set:Vectors
+Vectrex F5/settings 7 set:Bloom
+Vectrex F5/settings 8 set:Halo
+Vectrex F5/input 0 task:Map buttons, pad 1
+Vectrex F5/input 1 task:Map buttons, pad 2
+Vectrex F8/expert 0 fixed:13:Actions
+Vectrex F8/expert 1 fixed:6:Restart core
+Vectrex F8/expert 2 fixed:7:Return to host menu
+Vectrex F8/expert 3 fixed:13:Network
+Vectrex F8/expert 4 fixed:9:WiFi
+Vectrex F8/expert 5 fixed:13:Support
+Vectrex F8/expert 6 fixed:8:Bug report
+Vectrex F8/expert 7 fixed:17:Keys and help
+Vectrex F8/expert 8 fixed:13:Reset
+Vectrex F8/expert 9 fixed:5:Reset to host defaults
+Vectrex F8/expert 10 fixed:13:Status
+Vectrex F8/expert 11 info:Build
+Vectrex F8/expert 12 info:ROMs
+Vectrex F8/expert 13 info:Libraries

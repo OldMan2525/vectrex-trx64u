@@ -21,7 +21,7 @@ module tb;
     reg [7:0] ovp [0:1023];
     reg [26:0] rq [0:63]; reg [5:0] rq_w = 0, rq_r = 0; reg [3:0] rlat = 0;
     reg [127:0] c_rd_data = 0; reg e_rd_valid = 0;
-    integer k, fd, nrd = 0, xe, ye;
+    integer k, fd, nrd = 0, xe, ye, nwr2 = 0;
     reg [15:0] p_border, p_band, p_clear, p_red, p_white;
     always @(posedge ui_clk) begin
         e_rdy <= $random;
@@ -29,6 +29,7 @@ module tb;
         if (e_en && e_rdy) begin
             if (e_cmd == 3'b000) begin
                 nwr = nwr + 1;
+                if (e_addr >= 27'h0A00000 && e_addr < 27'h0E00000) nwr2 = nwr2 + 1;
                 // any of the four buffers (stride 0x100000 bytes = 0x80000 units): the newest pixels win
                 if (e_addr >= 27'h0E80000 && e_addr < 27'h0E80000 + 4 * 27'h80000 && ((e_addr - 27'h0E80000) & 27'h7FFFF) < FW*FH)
                     for (k = 0; k < 8; k = k + 1) fb[((e_addr - 27'h0E80000) & 27'h7FFFF) + k] = e_wdf_data[16*k +: 16];
@@ -139,6 +140,17 @@ module tb;
         if (p_white[15:11] < 5'd20 || p_white[10:5] < 6'd40 || p_white[4:0] < 5'd20) begin $display("FAIL the clear beam is not white"); errs = errs + 1; end
 `endif
         if (dut.fb_over != 0) begin $display("FAIL overruns %0d", dut.fb_over); errs = errs + 1; end
+        // smooth vectors: VMODE b0, the second picture's frames (FB2_LATEST / FRAME2_SEQ), its writes from 0x01400000 (units 0x0A00000)
+        wr(17'h0A5, 8'h00);                       // (no overlay plane in this model for the full-size picture)
+        nwr2 = 0;
+        wr(17'h0A6, 8'h01);
+        #30_000_000;
+        rd(17'h0D1, id0); rd(17'h0D0, id1); rd(17'h0D2, id2); rd(17'h0D3, id3);
+        $display("smooth: frames %0d, latest %02x, render %0d x 1024 ui clocks, writes into its buffers %0d", id0, id1, {id3, id2}, nwr2);
+        if (id0 < 1 || id1[7] != 1'b1 || nwr2 < 106 * 1080) begin $display("FAIL smooth picture"); errs = errs + 1; end
+        rd(17'h0B4, id2); rd(17'h0B5, id3);
+        if ({id3, id2} != 0) begin $display("FAIL strokes dropped %0d", {id3, id2}); errs = errs + 1; end
+        wr(17'h0A6, 8'h00);
         if (errs) begin $display("tb_core: FAILED (%0d)", errs); dump; $fatal(1); end else $display("tb_core: PASS");
         dump;
         $finish;
