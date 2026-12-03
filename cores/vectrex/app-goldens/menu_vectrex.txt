@@ -18,6 +18,9 @@ area F5 Vectrex
     setting Flip horizontal = Off | On (default Off, live)
     setting Pad map = Default | Custom (default Default, live)
     setting Overlay = Off | On (default On, live)
+    setting Vectors = Standard | Smooth (default Standard, live)
+    setting Bloom = Off | Low | High | Max (default Off, live)
+    setting Halo = Off | Low | High | Max (default Off, live)
   tab 2 Input
     task Map buttons, pad 1
     task Map buttons, pad 2

@@ -17,7 +17,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-entity via6522 is
+entity vectrex_via6522 is   -- TRX: renamed (the host's via6522 is in the same library in the flat build)
 port (
     clock       : in  std_logic;
     rising      : in  std_logic;
@@ -56,9 +56,9 @@ port (
 
     irq         : out std_logic );
 
-end via6522;
+end vectrex_via6522;
 
-architecture Gideon of via6522 is
+architecture Gideon of vectrex_via6522 is
 
     type pio_t is
     record

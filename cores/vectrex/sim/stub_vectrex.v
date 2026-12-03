@@ -41,5 +41,9 @@ module vectrex (
     end
     assign beam_on = 1'b1; assign beam_z = 8'h60; assign beam_zero_n = 1'b1;
     assign audio_out = 10'sd0; assign backup_ready = 0; assign backup_q = 0; assign flash_enabled = 0; assign cart_busy = 0; assign cart_changed = 0;
-    assign cart_sector = 0; assign t2_reload = 0; assign t2_period = 0;
+    assign cart_sector = 0; assign t2_period = 16'h7530;
+    // the BIOS's frame: a Timer 2 load every 12 ms (vectrex_strokes.v ends a frame on it)
+    reg t2r = 0; integer t2c = 0;
+    always @(posedge clock) begin t2r <= 0; t2c = t2c + 1; if (t2c == 384000) begin t2c = 0; t2r <= 1; end end
+    assign t2_reload = t2r;
 endmodule

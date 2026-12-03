@@ -1,5 +1,5 @@
---- vectrex.vhd.orig	2026-11-21 16:55:02.817032850 +0000
-+++ vx/cores/vectrex/rtl/src/vectrex.vhd	2026-11-21 17:06:47.493007601 +0000
+--- a/rtl/vectrex.vhd
++++ b/rtl/vectrex.vhd
 @@ -86,6 +86,12 @@
  	clock        : in  std_logic;
  	reset        : in  std_logic;
@@ -141,6 +141,15 @@
  );
  
  process(clock)
+@@ -683,7 +678,7 @@
+ );
+ 
+ 
+-via6522_inst : entity work.via6522
++via6522_inst : entity work.vectrex_via6522   -- TRX: renamed, see via6522.vhd
+ port map(
+ 	clock    => clock,
+ 	-- VIA PHI2 follows the 6809 E clock.
 @@ -866,18 +861,8 @@
  -- Optional SP0256-AL2 speech synthesizer.
  speech_rdy <= not sp0256_rdy;
@@ -163,3 +172,26 @@
 +audio_speech <= (others => '0');
  
  end SYN;
+--- a/rtl/via6522.vhd
++++ b/rtl/via6522.vhd
+@@ -17,7 +17,7 @@
+ use ieee.std_logic_1164.all;
+ use ieee.numeric_std.all;
+ 
+-entity via6522 is
++entity vectrex_via6522 is   -- TRX: renamed (the host's via6522 is in the same library in the flat build)
+ port (
+     clock       : in  std_logic;
+     rising      : in  std_logic;
+@@ -56,9 +56,9 @@
+ 
+     irq         : out std_logic );
+ 
+-end via6522;
++end vectrex_via6522;
+ 
+-architecture Gideon of via6522 is
++architecture Gideon of vectrex_via6522 is
+ 
+     type pio_t is
+     record
