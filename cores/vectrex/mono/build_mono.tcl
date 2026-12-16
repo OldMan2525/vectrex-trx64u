@@ -84,10 +84,15 @@ read_vhdl -vhdl2008 -library work [list $vx/rtl/src/via6522.vhd $vx/rtl/src/vect
 read_verilog -sv [concat [glob $vx/rtl/src/*.v] [glob $vx/rtl/src/jt49/*.v]]
 read_verilog [concat [glob $vx/rtl/trx/*.v] [list $bdir/layer2_mono.v]]
 
+# T259 P6: the A/V port - the Vectrex has no 15 kHz raster of its own (the beam is rasterised into a frame buffer), so the analogue picture is the host's scan-out of the frame buffer
+# (mono/host/av_rgb.v in hdmi_out.v) with the foundation block
+read_verilog [list $hd/av_rgb.v $common/av_port.v]
+
 read_xdc $hd/ddr2_pins.xdc
 read_xdc $hd/pins.xdc
 read_xdc $hd/gtp_pins.xdc
 read_xdc $hd/usb_pins.xdc
+read_xdc ../cores/vectrex/mono/avid_pins.xdc
 
 set incs [list $core $hd]
 synth_design -top top -part $part -generic FPGA_TYPE=$fpga_type -include_dirs $incs {*}$synth_defs
@@ -110,6 +115,7 @@ if {$stop eq "synth"} { return }
 
 opt_design
 opt_design -control_set_merge
+trx_mtim_static   ;# T259 D31: tools/vivado_lib.tcl
 write_checkpoint -force $bdir/opt.dcp
 report_utilization -file $bdir/utilization_opt.rpt
 
@@ -135,7 +141,7 @@ puts "=== impl pass 1 (ExtraTimingOpt): WNS $wns ns"
 if {$wns < 0 && $stop eq "route"} {
   write_checkpoint -force $bdir/routed_pass1.dcp
   set best $wns; set best_dcp $bdir/routed_pass1.dcp
-  foreach dir {AltSpreadLogic_high} {
+  foreach dir {AltSpreadLogic_high ExtraNetDelay_high ExtraPostPlacementOpt} {   ;# the same list as the PET's and the A1200's (T259 P7)
     open_checkpoint $bdir/opt.dcp
     set w [impl_pass $dir]
     puts "=== impl pass ($dir): WNS $w ns"

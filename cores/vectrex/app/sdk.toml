@@ -1,0 +1,30 @@
+# TOML B of the Vectrex core's app (the layout of cores/defender/app/sdk.toml and cores/pet/app/sdk.toml): what its own app is linked from. The app is built from the SDK package alone
+# (tools/sdk_core_app.sh, ci/trxapps.sh); the base's archives, the sources the base compiles for the core, the libraries named below and the blocks its TOML A names are all that is in its link
+# (tools/libtab.py mapcheck proves it). The core has no 1541, no IEC bus and no tape: no block of the drive window or of iec_status is named.
+[app]
+name = "vectrex"
+# The descriptor stays in C++ (lib/vectrex.cc) for now: no desc.toml, so the packers add no record 6 and the app uses the compiled-in descriptor.
+desc_record = false
+# the symbol of the core's descriptor (the library vectrex below defines it); the core table of this app holds this core only
+desc = "vectrex_desc"
+# TOML A: the core's own (gateware.toml, checked against the RTL by tools/toml_a_list.py) and the blocks of the host's TOML A that the shared drivers (hw.cc) name: the host's mode register
+# (cart_regs), the five ICAP blocks of the loader, the partition block and the host's master volume and tone (audio_master).
+toml_a = "gateware.toml"
+base_toml_a = "host.toml"
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master"]
+
+# The core's own code: its descriptor and hooks (init, release, the BIOS put with read-back, the cartridge load through the aperture, the .art overlay decoder, the vectors / glow settings),
+# the register map and its copy of the default hotkey map. Its files are in cores/vectrex/app/lib. No tests of its own yet (the 0.2.1 overlay had none in the shared tests).
+[[library]]
+name = "vectrex"
+sources = ["vectrex.cc"]
+headers = ["vectrex_regs.h", "hk_defaults.h"]
+needs = ["pad"]
+
+[[library]]
+name = "pad"
+sources = ["pad.cc", "hidpad.cc", "pad_ops.cc", "padwiz.cc", "xinput.cc", "usb_xinput.cc", "pad_exports.cc", "pad_board.cc"]
+headers = ["pad.h", "hidpad.h", "xinput.h", "usb_xinput.h", "pad_api.h"]
+exports = [{ name = "pad", major = 1, table = "pad_table" }]
+init = "pad_lib_init"
+core = "pad_lib_core"

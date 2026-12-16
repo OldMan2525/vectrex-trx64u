@@ -70,5 +70,20 @@ once(r"    // the cassette port \(T214\).*?assign c2n_sense_o = 1'b0;\n",
     // the host's second memory port is not used: the app's window is the core's own (vectrex_win)
     assign win_port_use = 1'b0; assign win_port_addr = 16'd0; assign win_port_rom = 1'b0; assign win_port_we = 1'b0; assign win_port_wdata = 8'd0;
     assign ram_rdata = 8'd0;
+    // the control port's POT lines (host 0.3.0, T269: the VC-20's measurement sits where the VIC-20 core was cut out): released
+    assign paddle_adj_en = 1'b0;
+    assign paddle_adj_o = 1'b0;
+    assign paddle_dis_en = 1'b0;
+    assign paddle_dis_o = 1'b0;
+""")
+
+# T259 P6 (host 0.3.0): the large core's flat build takes one more layer-2 output (layer2_extra = ["av_v60"] in mono/core.toml): the standard of the A/V port's scan-out.
+# The Vectrex draws 50 frames a second whatever the System Mode is (the BIOS's Timer 2 frame, vectrex_strokes.v), so the scan-out is always the 50 Hz one.
+once(r"    output wire win_port_we\n\);", """    output wire win_port_we,
+    // T259 P6, the large core's flat build only (layer2_extra, mono/core.toml): the standard of the A/V port's scan-out; 0 = 50 Hz (see gen_layer2_vectrex.py)
+    output wire av_v60
+);""")
+once(r"    assign paddle_dis_o = 1'b0;\n", """    assign paddle_dis_o = 1'b0;
+    assign av_v60 = 1'b0;   // the machine runs at 50 Hz (BIOS Timer 2), so the A/V scan-out is the 50 Hz standard
 """)
 open(dst, "w").write(t); print("wrote", dst)

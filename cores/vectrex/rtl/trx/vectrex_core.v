@@ -238,17 +238,25 @@ module vectrex_core (
     reg  ft_d = 1'b0; reg [15:0] frames = 16'd0;
     always @(posedge sys_clk) begin ft_d <= frame_tgl; if (ft_d != frame_tgl) frames <= frames + 16'd1; end
 
-    // the idle raster the host's scaler locks to: 504 dots of 4 clocks, 312 lines, colour 0, free running
-    reg [1:0] dph = 2'd0; reg [8:0] dx = 9'd0, dy = 9'd0;
+    // the idle raster the host's scaler locks to, colour 0, free running. Its line count sets the A/V port's rate (host av_rgb.v, std 0: 60 Hz below 288 lines).
+    // As the SNES (T140 D24 / the host's frame-buffer cores): the System Mode stays PAL (sys_clk 31.5278 MHz, the HDMI synthesizer's reference); "Video system" only asks
+    // the host for the 50 / 60 Hz HDMI row (picture_set_system) and sets VXMODE b6 here. 60 Hz: 501 x 263 dots of 4 sys_clk = 2004 x 263 sys_clk = 59.82 Hz, the line
+    // av_rgb.v makes for (s60, vmode 0) (HT4 2004); 50 Hz: 504 x 312 = 2016 x 312 = 50.12 Hz (HT4 2016). vmode (the host's vmode_sys) only drives the 24 MHz NCO.
+    (* ASYNC_REG = "TRUE" *) reg [1:0] r60_s = 2'b00;
+    always @(posedge sys_clk) r60_s <= {r60_s[0], vxmode[6]};
+    wire       r60 = r60_s[1];
+    reg [1:0] dph = 2'd0; reg [9:0] dx = 10'd0; reg [8:0] dy = 9'd0;
     always @(posedge sys_clk) begin
         dph <= dph + 2'd1;
         if (dph == 2'd3) begin
-            if (dx == 9'd503) begin dx <= 9'd0; dy <= (dy == 9'd311) ? 9'd0 : dy + 9'd1; end
-            else dx <= dx + 9'd1;
+            if (dx >= (r60 ? 10'd500 : 10'd503)) begin
+                dx <= 10'd0; dy <= (dy >= (r60 ? 9'd262 : 9'd311)) ? 9'd0 : dy + 9'd1;
+            end
+            else dx <= dx + 10'd1;
         end
     end
     assign pix_color = 4'h0;
-    assign pix_x = {1'b0, dx};
+    assign pix_x = dx;
     assign pix_y = dy;
 
     // ---------------------------------------------------------------- audio: the machine's signed 10-bit sample averaged over 656 sys_clk (48 kHz)

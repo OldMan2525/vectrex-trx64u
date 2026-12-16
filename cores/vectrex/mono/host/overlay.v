@@ -160,7 +160,16 @@ module overlay (
     reg [2:0]  sv;                      // repeat of the current character line
     reg [5:0]  rows_left;
     reg        started, line_on;
-    wire [10:0] vy = cy_in - yact0;
+    // D31 (run 46668041090, host stage: yact0 / y0 -> vy -> the compare -> started / line_on, -0.19 ns at 150 MHz): cy_in, yact0 and y0 are
+    // stable for the whole line (cy_in changes at cx_in 0, y0 settles a few pixels after the frame start, long before cy_in reaches
+    // yact0), so the first box line is found in two register stages, ready long before cx_in 32 uses it.
+    reg  [10:0] vy_r;
+    reg         ge_r, hit_r;
+    always @(posedge clk) if (ce) begin
+        vy_r  <= cy_in - yact0;
+        ge_r  <= cy_in >= yact0;
+        hit_r <= ge_r && vy_r == y0;
+    end
     always @(posedge clk) if (ce) begin
         if (cx_in == 12'd16) begin
             if (cy_in == 11'd0) begin
@@ -183,9 +192,8 @@ module overlay (
             end
         end
         if (cx_in == 12'd32) begin
-            if (cy_in >= yact0 && vy == y0) started <= 1'b1;
-            line_on <= on && w != 12'd0 && rows_left != 6'd0 &&
-                       (started || (cy_in >= yact0 && vy == y0));
+            if (hit_r) started <= 1'b1;
+            line_on <= on && w != 12'd0 && rows_left != 6'd0 && (started || hit_r);
         end
     end
 

@@ -4,13 +4,15 @@ GCE / Milton Bradley Vectrex core for the C64 Ultimate "TRX64U-MultiCore" host b
 ported from [Vectrex_MiSTer](https://github.com/MiSTer-devel/Vectrex_MiSTer). It is a **large core** (its own bitstream; power-cycle the C64U to return
 to the menu). Details of the machine, controls and overlays: [`cores/vectrex/README.md`](cores/vectrex/README.md).
 
-Status: working, tested on a C64 Ultimate with host 0.2.1 (see Versions). Experimental core: please report problems as GitHub issues.
+Status: working, tested on a C64 Ultimate with host 0.3.3 (see Versions). Experimental core: please report problems as GitHub issues.
 
 ## Features
 - Smooth, anti-aliased vectors at 1080p with a Gaussian beam profile
 - Bloom and halo around the beam
 - `.art` overlays (Vectrex_MiSTer format), loaded beside the game or from the Library
 - USB gamepads (pad 1 and 2) next to the C64 joystick ports and the keyboard
+- Video system: NTSC 60 Hz (default) or PAL 50 Hz; analogue (A/V port) output with the setting 'Analog shape' (Side bars or Stretched)
+- Mine Storm (no cartridge) gets its overlay automatically (`minestorm*.art` in the core's roms folder)
 - Cartridges `.vec`, `.bin`, `.gam` up to 64 KB
 
 ## Versions
@@ -21,18 +23,25 @@ The core version follows the host version it was built and tested against. Updat
 |---|---|---|
 | v0.2.0 | 0.2.0 | large core, smooth vectors, bloom, halo; its source here was the older partial (DFX) variant |
 | v0.2.1 | 0.2.1 (TRX64U-MultiCore tag v0.2.1) | same features; the source in this repo matches the released core |
+| v0.3.3 | 0.3.3 (TRX64U-MultiCore tag v0.3.3) | the core has its own app (still one `.cor`); Video system, analogue output; needs host v0.3.3 |
 
 ## ROMs
-No ROM or BIOS is in this repository or in the `.cor`. The 8 KB Vectrex BIOS (`exec_rom.bin`, MAME `vectrex.zip`; also `vectrex.bin`, `system.img`)
-is supplied by you on the stick. Without a cartridge the BIOS runs Mine Storm. TODO(user): the BIOS location on the stick is documented in the core README only by file name.
+No ROM or BIOS is in this repository or in the `.cor`. The 8 KB Vectrex BIOS (`exec_rom.bin`, MAME `vectrex.zip`; also `vectrex.bin`, `system.img`, `bios.bin`)
+is supplied by you in the core's roms folder on the stick. Without a cartridge the BIOS runs Mine Storm.
+Overlays (`.art`): `<game>.art` beside the game's `.vec` loads with it; the Mine Storm overlay is looked for in the core's roms folder (`<BIOS file name>.art`, e.g. `exec_rom.art`,
+or a file whose name starts with `minestorm`). TODO(user): the exact folder path on the stick is not written down here yet.
+
+## Installing
+Update the host to v0.3.3 first (this `.cor` runs only on that host), copy `vectrex.cor` to the stick as for any large core, and put the BIOS in the core's roms folder.
+Settings that are new in v0.3.3: 'Video system' (NTSC 60 Hz default / PAL 50 Hz) and 'Analog shape' (Side bars default / Stretched). With the host's Analog item on RGB / S-Video,
+HDMI is black while a game runs (the 15 kHz analogue picture needs the memory bandwidth the HDMI frame reads would take); the menus stay on HDMI.
 
 ## Building
 This repository is an overlay, not a full checkout. You need a [TRX64U-MultiCore](https://github.com/Jondalar/TRX64U-MultiCore) checkout at tag
-`v0.2.1` (commit 227926a) and the host's build tools (Vivado 2024.1, see the host's documentation), then, from the root of that checkout:
+`v0.3.3` (commit 4bcf94c0) and the host's build tools (Vivado 2024.1, see the host's documentation), then, from the root of that checkout:
 
 ```
-cp -r <this repo>/cores/vectrex cores/
-cp <this repo>/coreapp/cores/vectrex.cc <this repo>/coreapp/cores/vectrex_regs.h coreapp/cores/
+cp -r <this repo>/cores/vectrex cores/               # the core and its own app (cores/vectrex/app); nothing goes into coreapp/
 python3 cores/vectrex/tools/register_vectrex.py     # registers the core; idempotent, stops naming file and anchor if the tree differs
 python3 cores/vectrex/tools/gen_mono.py --check      # the host copy in cores/vectrex/mono/host must match this tree
 cores/vectrex/mono/build.sh                          # bitstream (see its header for --pack-cor and the .cor)

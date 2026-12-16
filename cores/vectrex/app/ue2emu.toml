@@ -1,0 +1,21 @@
+# The Vectrex core of TRX64U-MultiCore as the core application sees it in ue2emu (the layout of cores/defender/app/ue2emu.toml). Registers from cores/vectrex/app/gateware.toml
+# (cores/vectrex/rtl/trx/vectrex_regs.v). Read by step 12 of the matrix (tools/ue2emu_core.py profile).
+name = "vectrex"
+id = "VECX"                  # vectrex_regs.v: "V" "E" "C" "X", byte 0 first
+board = "multicore"          # the ICAP loader answers 0x7A: the multicore profile, "Return to host menu"
+
+[regs]
+0x005 = 0x02                 # CAPS2 (vectrex_regs.v): b1 BUILD
+0x0A0 = 0x00                 # CTRL (vectrex_regs.v, reset 0x00); the app's init sets b0 HOLD
+0x0A1 = 0x02                 # CFG reset value: phosphor decay 1
+0x0C4 = 0x00                 # FB_BASE 0x01D00000 (its reset value, little endian)
+0x0C5 = 0x00
+0x0C6 = 0xD0
+0x0C7 = 0x01
+0x0CA = 0x10                 # FB_STRIDE 0x00100000
+
+[handover]
+core = "Vectrex"             # the manifest's name
+id = "vectrex"               # core.toml id
+path = "/Usb0/cores/vectrex.cor"
+video = "1080p"

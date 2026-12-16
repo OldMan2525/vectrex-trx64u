@@ -1,0 +1,38 @@
+# The Vectrex's data description, MINIMAL on purpose. sdk.toml says desc_record = false: the descriptor stays in C++ (lib/vectrex.cc, vectrex_desc) and this file is NOT packed into the .cor
+# (tools/pack_large_cor.sh reads it only for desc_record = true). It exists because tools/sdk_core_app.sh refuses a core app without a desc.toml (it compiles it against the sizes of sdk.toml and hands
+# the record to app_build.py). While a descriptor is compiled in, the compiled-in one is the core and a record changes nothing at run time (desc.h from_record / descrec_applies); keep this file in step with
+# the identity and picture of vectrex.cc. Moving the whole descriptor here (settings, tasks, file types, the overlay and cartridge operations) is the follow-up that sets desc_record = true.
+toml_a = "gateware.toml"
+
+[core]
+id = "VECX"
+name = "Vectrex"
+title = "Vectrex"
+short_title = "Vectrex"
+folder = "vectrex"
+store = "Vectrex Settings"
+min_contract = 1
+reset_ms = 20
+service_op = "pad.poll"                # the USB pads: the generic pad service writes the pad registers
+service_period_ms = 16
+caps = ["pad"]
+
+# 424 x 540 shown 2 x 2 (848 x 1080), centred on 1920 x 1080; the buffers are the core's reset values of FB_BASE / FB_STRIDE
+[video]
+w = 424
+h = 540
+scale = 2
+x0 = 536
+y0 = 0
+fb_base = "vx_video.fb_base.reset"
+fb_stride = "vx_video.fb_stride.reset"
+nbuf = 4
+reg_latest = "vx_video.fb_latest"
+reg_seq = "vx_video.frame_seq"
+reg_fb_base = "vx_video.fb_base"
+reg_fb_stride = "vx_video.fb_stride"
+
+[freeze]
+reg_status = "vx_machine.status"
+mask = 0x02
+timeout_ms = 200

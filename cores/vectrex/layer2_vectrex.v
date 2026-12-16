@@ -253,7 +253,9 @@ module layer2_vectrex #(
     output wire win_port_rom,
     output wire win_port_use,
     output wire [7:0] win_port_wdata,
-    output wire win_port_we
+    output wire win_port_we,
+    // T259 P6, the large core's flat build only (layer2_extra, mono/core.toml): the standard of the A/V port's scan-out; 0 = 50 Hz (see gen_layer2_vectrex.py)
+    output wire av_v60
 );
 
     wire vx_halted, vx_running;
@@ -342,10 +344,12 @@ module layer2_vectrex #(
     // the host's second memory port is not used: the app's window is the core's own (vectrex_win)
     assign win_port_use = 1'b0; assign win_port_addr = 16'd0; assign win_port_rom = 1'b0; assign win_port_we = 1'b0; assign win_port_wdata = 8'd0;
     assign ram_rdata = 8'd0;
+    // the control port's POT lines (host 0.3.0, T269: the VC-20's measurement sits where the VIC-20 core was cut out): released
     assign paddle_adj_en = 1'b0;
     assign paddle_adj_o = 1'b0;
     assign paddle_dis_en = 1'b0;
     assign paddle_dis_o = 1'b0;
+    assign av_v60 = 1'b0;   // the machine runs at 50 Hz (BIOS Timer 2), so the A/V scan-out is the 50 Hz standard
     assign pp_data = 8'd0;
     assign pp_eof = 1'b0;
     assign pp_req = 1'b0;
