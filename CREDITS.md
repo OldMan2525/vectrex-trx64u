@@ -10,6 +10,6 @@ vendored from commit 33a82999e2ffaede20e50693db469bf9b0f57705 (`cores/vectrex/rt
 - Gideon Zweijtzer: VIA 6522 (`via6522.vhd`, GPL-3).
 - Jose Tejada (jotego): JT49 AY-3-8910/8912 (`rtl/src/jt49`, GPL-3.0-or-later).
 - Alex Damhuis (Jondalar): the TRX64U-MultiCore host this core is built for (https://github.com/Jondalar/TRX64U-MultiCore).
-- OldMan2525: the TRX64U-MultiCore port (`rtl/trx`, `layer2_vectrex.v`, `coreapp/cores/vectrex.cc`).
+- OldMan2525: the TRX64U-MultiCore port (`rtl/trx`, `layer2_vectrex.v`, `cores/vectrex/app/lib/vectrex.cc`).
 
 Every source file's own header is authoritative; see `cores/vectrex/rtl/src/LICENSE-Vectrex_MiSTer.txt`.

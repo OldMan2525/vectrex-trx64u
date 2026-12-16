@@ -1,8 +1,10 @@
-// The Vectrex core's description for the generic application (blueprint). Written for this project; the machine is MiSTer-devel/Vectrex_MiSTer
+// The Vectrex core's application: its descriptor and hooks (cores/vectrex/app, own SDK app since host 0.3.0). Written for this project; the machine is MiSTer-devel/Vectrex_MiSTer
 // (cores/vectrex/rtl/NOTICE). Modelled on coreapp/cores/ti99.cc (ROMs through the aperture, read back) and nes.cc (a cartridge file that runs).
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
+#include <ctype.h>
 
 // ---- overlays: Vectrex_MiSTer's .art files (VART v1, written by its "Overlay Tools/vart_encoder.py") ------------------------------------------------
 // A container: a 64-byte header ("VART", version 1, layer and plane counts, total size, CRC, descriptor offset 64 / size 48), one 48-byte descriptor
@@ -174,9 +176,11 @@ static int art_decode(const ArtReader &r, void (*line)(void *ctx, int y, const u
 #include "boot.h"
 #include "desc.h"
 #include "fsif.h"
+#include "romfind.h"
 #include "cores.h"
 #include "pad.h"
 #include "video.h"
+#include "picture.h"
 #include "vectrex_regs.h"
 
 // ---- the aperture: one 8 KB slot (or less) through the BASIC block at offset 0, read back ----------------------------------------------------------
@@ -222,7 +226,15 @@ static const RegBind b_fliph   = { VECTREX_CFG, 4, 1, 0 };
 static const char *const padmap_names[] = { "Default", "Custom" };
 static const char *const vectors_names[] = { "Standard", "Smooth" };
 static const char *const glow_names[] = { "Off", "Low", "High", "Max" };   // smooth vectors only (vectrex_glow.v)
-static const Setting settings[9] = {
+// "Video system": as the SNES (cores/snes/app/lib/snes.cc): PAL (50 Hz) or NTSC (60 Hz) through picture_set_system only. The host starts a large core at PAL 50 Hz, so without it the
+// Picture list offers 50 Hz rows only and the A/V port runs PAL and cuts the menu's top and bottom. No C64_VIDEOFORMAT write: that would move sys_clk (mode_ctl) and with it the
+// HDMI synthesizer's reference, i.e. the HDMI pixel clock (NTSC 153.8 MHz instead of 148.1, PAL-60 154.8). The core's own clock does not depend on it (the game runs at 50 Hz,
+// BIOS Timer 2; at 60 Hz the picture repeats frames). Default NTSC, as the acorn26 core. PAL-60 is gone: with sys_clk fixed it would be NTSC's 60 Hz row again.
+static const char *const vsys_names[] = { "NTSC (60 Hz)", "PAL (50 Hz)" };
+// "Analog shape" (the analogue picture only): Side bars = the picture in its own shape (848 of the 1440 clocks of the line, centred, black bars), Stretched = over the whole line
+static const char *const shape_names[] = { "Side bars", "Stretched" };
+static const Setting settings[11] = {
+    { "Video system",     vsys_names,    2, 0, WHEN_LIVE, "vectrex.set_system" },
     { "Swap joysticks",   onoff_names,   2, 0, WHEN_LIVE, 0, &b_swap },
     { "Phosphor decay",   persist_names, 4, 1, WHEN_LIVE, 0, &b_persist },
     { "Flip vertical",    onoff_names,   2, 0, WHEN_LIVE, 0, &b_flipv },
@@ -232,6 +244,7 @@ static const Setting settings[9] = {
     { "Vectors",          vectors_names, 2, 0, WHEN_LIVE, "vectrex.set_vectors" },
     { "Bloom",            glow_names,    4, 0, WHEN_LIVE, "vectrex.set_bloom" },
     { "Halo",             glow_names,    4, 0, WHEN_LIVE, "vectrex.set_halo" },
+    { "Analog shape",     shape_names,   2, 0, WHEN_LIVE, "vectrex.set_shape" },
 };
 
 // T156: the USB pads. Register bit n = pad_names[n] (vectrex_regs.v PAD1 / PAD2); the controller's four buttons sit in a row, the default map puts
@@ -317,8 +330,56 @@ static int ov_for_game(CoreCtx *c, const char *path, char *msg, int msglen)
     return g_ov_loaded ? 0 : ov_apply(c, msg, msglen);
 }
 
+// Mine Storm (the BIOS, no cartridge): its overlay is looked for in the core's roms folder (where the BIOS is read from): <BIOS file stem>.art, else the first .art whose name,
+// lower-cased without spaces, '_' and '-', starts with "minestorm". Quiet: nothing found or unreadable = no overlay, no message. A listing of up to 256 entries.
+static void ov_for_bios(CoreCtx *c)
+{
+    static FsEntryShort ls[256];
+    char dir[200], p[FS_PATH_MAX], hit[56] = "";
+    if (!rom_own_dir(c->cor_path, dir, sizeof(dir))) return;
+    int n = c->fs->list_short(dir, ls, 256);
+    for (int i = 0; i < n && i < 256; i++) {
+        const char *nm = ls[i].name;
+        size_t l = strlen(nm);
+        if (ls[i].dir || ls[i].cut || l < 5 || strcasecmp(nm + l - 4, ".art")) continue;
+        char k[56];
+        size_t m = 0;
+        for (size_t j = 0; j < l - 4; j++) if (nm[j] != ' ' && nm[j] != '_' && nm[j] != '-') k[m++] = (char)tolower((unsigned char)nm[j]);
+        k[m] = 0;
+        bool stem = false;
+        for (const char *const *b = roms[0].names; *b; b++)
+            if (strlen(*b) == l && !strncasecmp(nm, *b, l - 4)) stem = true;       // exec_rom.art for exec_rom.bin (same length, the extension is the only difference)
+        if (stem || (!hit[0] && !strncmp(k, "minestorm", 9))) snprintf(hit, sizeof(hit), "%s", nm);
+        if (stem) break;
+    }
+    char msg[120] = "";
+    if (hit[0] && snprintf(p, sizeof(p), "%s/%s", dir, hit) < (int)sizeof(p) && !ov_load(c, p, true, msg, sizeof(msg)))
+        printf("[vectrex] BIOS overlay %s\n", hit);
+}
+
 static int op_set_overlay(CoreCtx *c, const OpArgs &a, OpOut &o) { g_ov_on = a.i(0) != 0; return ov_apply(c, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
 static int op_overlay(CoreCtx *c, const OpArgs &a, OpOut &o) { return ov_load(c, a.s(0), false, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
+static bool g_r60 = true;                                 // VXMODE b6: the idle raster is the 60 Hz one (rtl/trx/vectrex_core.v)
+static uint8_t vx_value();
+static int op_set_system(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    const int v = a.i(0);
+    const int sys = (v == 1) ? VID_SYS_PAL50 : VID_SYS_NTSC60;
+    picture_set_system(c, sys);                            // as the SNES: no C64_VIDEOFORMAT write, the System Mode (sys_clk, the synthesizer's reference) stays PAL
+    g_r60 = (sys == VID_SYS_NTSC60);
+    c->io->wr(VECTREX_VXMODE, vx_value());
+    return OPE_OK;
+}
+// PX_AVOPT (vectrex_regs.h): HDMI black is always requested; the gateware applies it only while the host's Analog item is RGB / S-Video (or From Host with one of them) and the
+// shown picture is the game's (portrait), so the menu and an HDMI-only setup are unaffected. Written at the core's start (release) and when the shape changes.
+static bool g_sidebars = true;
+static void avopt_apply(CoreCtx *c)
+{
+    const uint8_t v = (uint8_t)(VECTREX_AVOPT_HDMI_BLACK | (g_sidebars ? VECTREX_AVOPT_SIDEBARS : 0));
+    for (uint32_t i = 0; i < 4; i++) c->io->wr(VECTREX_PX_AVOPT + i, i == 0 ? v : 0);   // byte 3 commits
+}
+static int op_set_shape(CoreCtx *c, const OpArgs &a, OpOut &) { g_sidebars = a.i(0) == 0; avopt_apply(c); return OPE_OK; }
+static const ArgSpec vsys_arg[] = { ARG_INT("value", 0, 1) };
 static const ArgSpec ov_on_arg[] = { ARG_INT("value", 0, 1) };
 static const ArgSpec glow_arg[] = { ARG_INT("value", 0, 3) };
 
@@ -326,7 +387,7 @@ static const ArgSpec glow_arg[] = { ARG_INT("value", 0, 3) };
 // The core's VXMODE b0 picks the gateware; Video::select_picture shows the matching picture (as the C128 does for its two video chips).
 static bool g_smooth;
 static int g_bloom, g_halo;                                // VXMODE b3:2, b5:4 (the smooth picture's glow)
-static uint8_t vx_value() { return (uint8_t)((g_smooth ? 1 : 0) | ((g_bloom & 3) << 2) | ((g_halo & 3) << 4)); }
+static uint8_t vx_value() { return (uint8_t)((g_smooth ? 1 : 0) | (g_r60 ? 0x40 : 0) | ((g_bloom & 3) << 2) | ((g_halo & 3) << 4)); }
 static void vectors_apply(CoreCtx *c)
 {
     c->io->wr(VECTREX_VXMODE, vx_value());
@@ -350,8 +411,10 @@ static int vectrex_init(CoreCtx *c, char *, int)
 }
 static int vectrex_release(CoreCtx *c, char *msg, int msglen)
 {
+    if (!c->program_loaded && !g_ov_loaded) ov_for_bios(c);   // no cartridge = Mine Storm: its overlay, unless one is loaded (the person's choice stays)
     if (g_ov_loaded) ov_apply(c, msg, msglen);             // a reloaded core starts with the power-up palette and the overlay off
     c->io->wr(VECTREX_VXMODE, vx_value());                 // ... and with standard vectors, no glow
+    avopt_apply(c);                                        // HDMI black in game while the analogue port is on, side bars (setting)
     c->io->wr(VECTREX_CTRL, 0);
     c->io->mode_reset(false);
     return 0;
@@ -413,16 +476,18 @@ static void vectrex_register(OpRegistry &r)
     r.add_op("vectrex.put_bios", rom_arg, 1, op_put_bios);
     r.add_op("vectrex.run", run_args, 1, op_run);
     r.add_op("vectrex.overlay", run_args, 1, op_overlay);
+    r.add_op("vectrex.set_system", vsys_arg, 1, op_set_system);
     r.add_op("vectrex.set_overlay", ov_on_arg, 1, op_set_overlay);
     r.add_op("vectrex.set_vectors", ov_on_arg, 1, op_set_vectors);
     r.add_op("vectrex.set_bloom", glow_arg, 1, op_set_bloom);
     r.add_op("vectrex.set_halo", glow_arg, 1, op_set_halo);
+    r.add_op("vectrex.set_shape", ov_on_arg, 1, op_set_shape);
 }
 
 // T162 D3: the state block of the bug report. Side-effect-free reads only.
 static const ReportReg report_regs[] = {
-    { "CTRL (b0 reset, b1 halt, b2 load)", 0x0A0, 1 }, { "CFG", 0x0A1, 1 }, { "STATUS (b0 in reset, b1 held, b2 load)", 0x0A4, 1 },
-    { "FRAMES", 0x0A8, 2 }, { "FB_LATEST", 0x0C0, 1 }, { "FRAME_SEQ", 0x0C1, 1 }, { "FB_OVERRUNS", 0x0C2, 2 }, { "Beam samples drawn", 0x0B0, 2 },
+    { "CTRL (b0 reset, b1 halt, b2 load)", VECTREX_CTRL, 1 }, { "CFG", VECTREX_CFG, 1 }, { "STATUS (b0 in reset, b1 held, b2 load)", VECTREX_STATUS, 1 },
+    { "FRAMES", VECTREX_FRAMES, 2 }, { "FB_LATEST", VECTREX_FB_LATEST, 1 }, { "FRAME_SEQ", VECTREX_FRAME_SEQ, 1 }, { "FB_OVERRUNS", VECTREX_FB_OVERRUNS, 2 }, { "Beam samples drawn", VECTREX_BEAM, 2 },
 };
 
 extern const CoreDesc vectrex_desc;
@@ -435,7 +500,7 @@ const CoreDesc vectrex_desc = {
     "Vectrex Settings",
     1,
     roms, 1,
-    settings, 9,
+    settings, 11,
     tasks, 4,
     filetypes, 4,
     0, 0,                                      // media slots

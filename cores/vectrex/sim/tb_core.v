@@ -11,6 +11,15 @@ module tb;
     reg dma_req_tgl = 0, dma_we = 0; reg [15:0] dma_addr = 0; reg [7:0] dma_wdata = 0; wire dma_done_tgl; wire [7:0] dma_rdata;
     wire [26:0] e_addr; wire [2:0] e_cmd; wire e_en; wire [127:0] e_wdf_data; wire e_wdf_wren;
     reg e_rdy = 1;
+    reg [1:0] vm = 2'd0;                                  // the System Mode the host reports (vmode_sys)
+    integer ry_max = 0, rx_max = 0, vi;
+    always @(posedge sys_clk) begin if (dut.pix_y > ry_max) ry_max = dut.pix_y; if (dut.pix_x > rx_max) rx_max = dut.pix_x; end
+    integer fn = 0, ft0 = 0, ftn = 0, per, nom, cyc = 0;
+    reg [8:0] dy_q = 0;
+    always @(posedge sys_clk) begin                       // frame starts: dy wraps to 0; ft0 / ftn the first / last one's sys_clk count
+        cyc = cyc + 1; dy_q <= dut.pix_y;
+        if (dut.pix_y == 0 && dy_q != 0) begin fn = fn + 1; if (fn == 1) ft0 = cyc; ftn = cyc; end
+    end
     integer nwr = 0, errs = 0, i;
     // DDR2 model: frame buffer 0 (FB_BASE 0x01D00000 = unit 0x0E80000) captured; the overlay plane (0x01100000 = unit 0x0880000, 512 bytes a line)
     // answered: reads in order, 10 ui_clk apart, on c_rd_data with e_rd_valid
@@ -55,7 +64,7 @@ module tb;
     end endtask
     function [15:0] px(input integer x, input integer y); px = fb[y * FW + x]; endfunction
     vectrex_core dut (
-        .sys_clk(sys_clk), .sys_rst(1'b0), .cpu_clk(cpu_clk), .mclk(mclk), .vmode(2'd0), .reset_req(1'b0), .halt_req(1'b0), .halted(), .running(),
+        .sys_clk(sys_clk), .sys_rst(1'b0), .cpu_clk(cpu_clk), .mclk(mclk), .vmode(vm), .reset_req(1'b0), .halt_req(1'b0), .halted(), .running(),
         .keys(64'd0), .joy1(5'd0), .joy2(5'd0), .restore(1'b0),
         .dma_req_tgl(dma_req_tgl), .dma_addr(dma_addr), .dma_we(dma_we), .dma_wdata(dma_wdata), .dma_done_tgl(dma_done_tgl), .dma_rdata(dma_rdata),
         .pix_color(), .pix_x(), .pix_y(), .audio_l(), .audio_r(),
@@ -151,6 +160,21 @@ module tb;
         rd(17'h0B4, id2); rd(17'h0B5, id3);
         if ({id3, id2} != 0) begin $display("FAIL strokes dropped %0d", {id3, id2}); errs = errs + 1; end
         wr(17'h0A6, 8'h00);
+        // the idle raster follows VXMODE b6 (the app's "Video system"; the host's System Mode stays PAL, vmode 0, as the SNES): vi 0 = PAL 50 Hz 504 x 312, vi 1 = NTSC 60 Hz 501 x 263.
+        // The frame period in sys_clk (dy wrap to wrap) within 0.05 % of 2016 x 312 / 2004 x 263 sys_clk, i.e. 50.12 / 59.82 Hz at the PAL clock (av_rgb.v HT4 for vmode 0)
+        vm = 2'd0;
+        for (vi = 0; vi < 2; vi = vi + 1) begin
+            wr(17'h0A6, vi ? 8'h40 : 8'h00); #2_000_000; ry_max = 0; rx_max = 0; fn = 0; ft0 = 0; ftn = 0; #70_000_000;
+            $display("idle raster %s: %0d dots x %0d lines", vi ? "NTSC 60" : "PAL 50", rx_max + 1, ry_max + 1);
+            if (fn < 2) begin $display("FAIL idle raster %0d: no frame period", vi); errs = errs + 1; end
+            else begin
+                per = (ftn - ft0) / (fn - 1);                                   // sys_clk per frame
+                nom = vi ? 527052 : 628992;
+                $display("  frame %0d sys_clk (nominal %0d): %0d ppm; at the PAL clock %0d.%03d Hz", per, nom, (per - nom) * 1000000 / nom, 31527778 / per, (31527778 % per) * 1000 / per);
+                if ((per - nom) * 2000 > nom || (nom - per) * 2000 > nom) begin $display("FAIL frame period %0d", vi); errs = errs + 1; end
+            end
+            if (rx_max != (vi ? 500 : 503) || ry_max != (vi ? 262 : 311)) begin $display("FAIL idle raster %0d", vi); errs = errs + 1; end
+        end
         if (errs) begin $display("tb_core: FAILED (%0d)", errs); dump; $fatal(1); end else $display("tb_core: PASS");
         dump;
         $finish;

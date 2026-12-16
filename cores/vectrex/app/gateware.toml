@@ -1,0 +1,318 @@
+# TOML A of the Vectrex core: the gateware's registers as capabilities. Hand-written from cores/vectrex/rtl/trx/vectrex_regs.v (the register block; same protocol as the VIC-20's), then proved against
+# the RTL by tools/toml_a_list.py check vectrex (the core window: the cw_* ports of the instance in layer2_vectrex.v; the host decodes 0x101A0000-0x101AFFFF to them, so the app's register
+# offset is the address minus 0x101A0000).
+# Not described: page 6 (0x101A6000-0x101A6FFF) is forwarded by vectrex_regs to the host's pixel layer (px_we, px_re, px_rdata); the core's own code does not use it and the host's TOML A owns that layer.
+# Everything else in the window reads 0.
+# desc.toml is not used (sdk.toml desc_record = false): the descriptor is in lib/vectrex.cc.
+[io]
+iobase = 0x10000000
+u2p_io_base = 0x10100000
+
+[identity]
+id = "VECX"
+block = "ident"
+
+# 000-00B: the ID "VECX" (byte 0 first), the caps bytes and the build word (the host's USR_ACCESS)
+[[block]]
+name = "ident"
+module = "vectrex_regs"
+owner = "base"
+address = 0x101A0000
+size = 0xC
+  [[block.property]]
+  name = "id"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "caps"
+  offset = 0x4
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "caps2"
+  offset = 0x5
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "build"
+  offset = 0x8
+  width = 32
+  dir = "r"
+
+# 010 IRQ_EN, 014 IRQ_CAUSE (write 1 clears): b7 page flip done, b6 video frame start, b5 a frame is complete in the frame buffer
+[[block]]
+name = "irq"
+module = "vectrex_regs"
+owner = "base"
+address = 0x101A0010
+size = 0x5
+  [[block.property]]
+  name = "irq_en"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "irq_cause"
+  offset = 0x4
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "frame"
+    shift = 5
+    bits = 1
+    [[block.property.field]]
+    name = "vsync"
+    shift = 6
+    bits = 1
+    [[block.property.field]]
+    name = "flip"
+    shift = 7
+    bits = 1
+
+# 020-027: the host's DDR2 calibration
+[[block]]
+name = "ddr_cal"
+module = "vectrex_regs"
+owner = "base"
+address = 0x101A0020
+size = 0x8
+  [[block.property]]
+  name = "ddr_cal0"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "ddr_cal1"
+  offset = 0x4
+  width = 32
+  dir = "r"
+
+# 0A0-0A9: the machine. ctrl b0 holds the core in reset, b1 halts it (Freeze), b2 loads a cartridge (the window writes the cartridge RAM; the rising edge forgets the old one); cfg b0 swap joysticks, b2:1 phosphor decay (reset value 1), b3 flip vertical, b4 flip horizontal; wbadd is added to bits 15:8 of the bus address and wbhi is its upper byte (the ROM aperture: 0x01 BIOS, 0x02 cartridge, 0x03 overlay palette); status b0 in reset, b1 held, b2 cartridge load; ovctl b0 overlay shown; vxmode b0 smooth vectors, b3:2 bloom, b5:4 halo; frames the frame counter
+[[block]]
+name = "vx_machine"
+module = "vectrex_regs"
+owner = "core"
+address = 0x101A00A0
+size = 0xA
+  [[block.property]]
+  name = "ctrl"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "reset_hold"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "halt"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "load"
+    shift = 2
+    bits = 1
+  [[block.property]]
+  name = "cfg"
+  offset = 0x1
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "swap"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "persist"
+    shift = 1
+    bits = 2
+    [[block.property.field]]
+    name = "flip_v"
+    shift = 3
+    bits = 1
+    [[block.property.field]]
+    name = "flip_h"
+    shift = 4
+    bits = 1
+  [[block.property]]
+  name = "wbadd"
+  offset = 0x2
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "wbhi"
+  offset = 0x3
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "status"
+  offset = 0x4
+  width = 8
+  dir = "r"
+    [[block.property.field]]
+    name = "in_reset"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "held"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "load"
+    shift = 2
+    bits = 1
+  [[block.property]]
+  name = "ovctl"
+  offset = 0x5
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "vxmode"
+  offset = 0x6
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "smooth"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "bloom"
+    shift = 2
+    bits = 2
+    [[block.property.field]]
+    name = "halo"
+    shift = 4
+    bits = 2
+  [[block.property]]
+  name = "frames"
+  offset = 0x8
+  width = 16
+  dir = "r"
+
+# 0B0-0B9: diagnostics, read only, 16 bit: beam samples drawn, overlay line reads given up, smooth strokes dropped, CPU-side probes
+[[block]]
+name = "vx_diag"
+module = "vectrex_regs"
+owner = "core"
+address = 0x101A00B0
+size = 0xA
+  [[block.property]]
+  name = "beam"
+  offset = 0x0
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "ov_given_up"
+  offset = 0x2
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "strokes_dropped"
+  offset = 0x4
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "probe_ga"
+  offset = 0x6
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "probe_va"
+  offset = 0x8
+  width = 16
+  dir = "r"
+
+# 0C0-0CB: the standard picture's frame buffers (424 x 540). fb_base and fb_stride have the reset values of base_r and stride_r in vectrex_regs.v: the host's REU block, four buffers one megabyte apart
+[[block]]
+name = "vx_video"
+module = "vectrex_regs"
+owner = "core"
+address = 0x101A00C0
+size = 0xC
+  [[block.property]]
+  name = "fb_latest"
+  offset = 0x0
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "frame_seq"
+  offset = 0x1
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "fb_overruns"
+  offset = 0x2
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "fb_base"
+  offset = 0x4
+  width = 32
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x01D00000
+  [[block.property]]
+  name = "fb_stride"
+  offset = 0x8
+  width = 32
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x00100000
+
+# 0D0-0DB: the smooth picture's frame buffers (848 x 1080, vectrex_smooth.v); fb2_time is the last frame's render time in 1024 DDR2 clocks
+[[block]]
+name = "vx_video2"
+module = "vectrex_regs"
+owner = "core"
+address = 0x101A00D0
+size = 0xC
+  [[block.property]]
+  name = "fb2_latest"
+  offset = 0x0
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "frame2_seq"
+  offset = 0x1
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "fb2_time"
+  offset = 0x2
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "fb2_base"
+  offset = 0x4
+  width = 32
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x01400000
+  [[block.property]]
+  name = "fb2_stride"
+  offset = 0x8
+  width = 32
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x00200000
+
+# 0F4-0F7: the USB pads of player 1 and 2 (the app's pad service writes 16 bits, low byte first; the RTL decodes the low byte only, so each is one 8 bit register here): b0 up, b1 down, b2 left, b3 right, b4..b7 buttons 1..4
+[[block]]
+name = "vx_pads"
+module = "vectrex_regs"
+owner = "core"
+address = 0x101A00F4
+size = 0x4
+  [[block.property]]
+  name = "pad1"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "pad2"
+  offset = 0x2
+  width = 8
+  dir = "rw"
