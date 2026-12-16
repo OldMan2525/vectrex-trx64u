@@ -23,18 +23,20 @@ The core version follows the host version it was built and tested against. Updat
 |---|---|---|
 | v0.2.0 | 0.2.0 | large core, smooth vectors, bloom, halo; its source here was the older partial (DFX) variant |
 | v0.2.1 | 0.2.1 (TRX64U-MultiCore tag v0.2.1) | same features; the source in this repo matches the released core |
-| v0.3.3 | 0.3.3 (TRX64U-MultiCore tag v0.3.3) | the core has its own app (still one `.cor`); Video system, analogue output; needs host v0.3.3 |
+| v0.3.3 | 0.3.3 (TRX64U-MultiCore tag v0.3.3) | the core has its own app (still one `.cor`); Video system, analogue output; tested on host 0.3.3 (later hosts should work; older ones untested) |
 
 ## ROMs
 No ROM or BIOS is in this repository or in the `.cor`. The 8 KB Vectrex BIOS (`exec_rom.bin`, MAME `vectrex.zip`; also `vectrex.bin`, `system.img`, `bios.bin`)
 is supplied by you in the core's roms folder on the stick. Without a cartridge the BIOS runs Mine Storm.
 Overlays (`.art`): `<game>.art` beside the game's `.vec` loads with it; the Mine Storm overlay is looked for in the core's roms folder (`<BIOS file name>.art`, e.g. `exec_rom.art`,
-or a file whose name starts with `minestorm`). TODO(user): the exact folder path on the stick is not written down here yet.
+or a file whose name starts with `minestorm`). On the stick that folder is `/cores/vectrex/roms`.
 
 ## Installing
-Update the host to v0.3.3 first (this `.cor` runs only on that host), copy `vectrex.cor` to the stick as for any large core, and put the BIOS in the core's roms folder.
+Built and tested on host v0.3.3 (host 0.3.3 or later recommended; older hosts untested). Copy `vectrex.cor` to the stick as for any large core and put the BIOS in `/cores/vectrex/roms`.
 Settings that are new in v0.3.3: 'Video system' (NTSC 60 Hz default / PAL 50 Hz) and 'Analog shape' (Side bars default / Stretched). With the host's Analog item on RGB / S-Video,
 HDMI is black while a game runs (the 15 kHz analogue picture needs the memory bandwidth the HDMI frame reads would take); the menus stay on HDMI.
+**For the game picture on HDMI, the analogue output must be OFF** (F5 > 2 Video > Analog > Off). The core may start with analogue on, taken over from the host's
+settings; if the game screen on HDMI stays black, turn Analog off (recommended for HDMI use).
 
 ## Building
 This repository is an overlay, not a full checkout. You need a [TRX64U-MultiCore](https://github.com/Jondalar/TRX64U-MultiCore) checkout at tag
