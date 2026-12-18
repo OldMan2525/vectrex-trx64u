@@ -1,0 +1,34 @@
+# Registry entry: when a full release is published here, the registry's own workflow (trx64-mc/registry publish-entry.yml)
+# reads it (SHA256SUMS + vectrex.cor), writes cores/vectrex.toml from the .cor's manifest, signs it and opens the pull request.
+# The build is untouched: releases are still made by hand on the VM. Run by hand: Actions > Registry entry > Run workflow.
+name: Registry entry
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Release tag to publish (e.g. v0.3.3)"
+        required: true
+        type: string
+      dry_run:
+        description: "Only write the entry as an artifact; open no pull request"
+        type: boolean
+        default: true
+permissions: {}
+jobs:
+  registry:
+    name: Registry entry (publish-entry.yml of trx64-mc/registry)
+    # only the public repo holds the secrets; a pre-release never goes to the registry
+    if: ${{ github.repository == 'OldMan2525/vectrex-trx64u' && (github.event_name == 'workflow_dispatch' || !github.event.release.prerelease) }}
+    permissions:
+      contents: read
+    # pinned to a commit of the registry (its main of 2026-12-17); move it on purpose, not by itself
+    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@02f5690c99d2cd00f9ba2dfbb02f2260ae8275c7
+    with:
+      release: ${{ github.event_name == 'workflow_dispatch' && inputs.release || github.event.release.tag_name }}
+      maintainer: OldMan2525
+      dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+    secrets:
+      REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+      REGISTRY_SSH_KEY: ${{ secrets.REGISTRY_SSH_KEY }}
