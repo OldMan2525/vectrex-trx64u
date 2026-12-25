@@ -263,7 +263,7 @@ module top #(
     // the video client's (pix_layer, v_); its read data comes on c_rd_data
     wire [26:0]  v_addr;
     wire [2:0]   v_cmd;
-    wire         v_en, v_rdy, v_wdf_wren, v_rd_valid, v_urgent;
+    wire         v_en, v_rdy, v_wdf_wren, v_rd_valid, v_urgent, v_first;
     wire [127:0] v_wdf_data;
     wire [15:0]  v_wdf_mask;
     // the engine's (trx_engine, e_; frame ring and mover); read data on c_rd_data
@@ -844,7 +844,7 @@ module top #(
         .c_rd_data(c_rd_data), .c_rd_data_valid(c_rd_valid),
         .v_addr(v_addr), .v_cmd(v_cmd), .v_en(v_en), .v_rdy(v_rdy), .v_wdf_data(v_wdf_data),
         .v_wdf_mask(v_wdf_mask), .v_wdf_wren(v_wdf_wren), .v_wdf_rdy(), .v_rd_data_valid(v_rd_valid),
-        .v_urgent(v_urgent),
+        .v_urgent(v_urgent), .v_first(v_first),
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data),
         .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren), .e_rd_data_valid(e_rd_valid),
         .app_addr(app_addr), .app_cmd(app_cmd), .app_en(app_en), .app_rdy(app_rdy),
@@ -1418,7 +1418,7 @@ module top #(
         .px_ev_vsync(px_ev_vsync), .px_ev_flip(px_ev_flip),
         .ui_clk(ui_clk), .ui_rst(ui_rst || !ddr_calib), .v_addr(v_addr), .v_cmd(v_cmd), .v_en(v_en),
         .v_rdy(v_rdy), .v_wdf_data(v_wdf_data), .v_wdf_mask(v_wdf_mask), .v_wdf_wren(v_wdf_wren),
-        .v_rd_data(c_rd_data), .v_rd_data_valid(v_rd_valid), .v_urgent(v_urgent),
+        .v_rd_data(c_rd_data), .v_rd_data_valid(v_rd_valid), .v_urgent(v_urgent), .v_first(v_first),
         .tx_rdata(tx_rdata), .c64_halted(c64_halted), .tx_view(tx_view),
         .tx_req(tx_req), .tx_paddr(tx_paddr), .tx_rom(tx_rom), .tx_go(tx_go), .ram_rdata(ram_rdata),
         .tx_cram_addr(tx_cram_addr), .cram_grant(!win_cram_use), .cram_rdata(cram_rdata),

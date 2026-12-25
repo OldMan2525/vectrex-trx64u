@@ -30,10 +30,9 @@
 
 // PX_AVOPT: the host pixel layer's register 0x0AC of page 6 (0x60AC in the core window), write only, 32 bit little endian (byte 3 commits; the host's PX_* registers
 // are written the same way). Not in the TOML A: the host's layer owns page 6. Only the Vectrex copy of the host (cores/vectrex/mono/host, gen_mono.py) has it.
-//   b0 HDMI black while the analogue port is on (Analog RGB / S-Video) and the shown picture is portrait (W < H: the game; the menu is landscape and stays on HDMI)
+//   b0 not used (v0.3.3: HDMI black while the analogue port was on)
 //   b1 side bars: the portrait picture takes 848 of the 1440 clocks of the analogue line, centred, black outside (0 = stretched over the whole window)
 #define VECTREX_PX_AVOPT   0x60ACu
-#define VECTREX_AVOPT_HDMI_BLACK 0x01u
 #define VECTREX_AVOPT_SIDEBARS   0x02u
 
 // the picture: four buffers of 424 x 540 RGB565 (vectrex_pixw) at the core's reset values of FB_BASE / FB_STRIDE

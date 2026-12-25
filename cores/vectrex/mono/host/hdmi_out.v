@@ -63,6 +63,7 @@ module hdmi_out #(
     input  wire [127:0] v_rd_data,
     input  wire        v_rd_data_valid,
     output wire        v_urgent,
+    output wire        v_first,             // Vectrex copy: an HDMI line is being read, before the engine too (pix_layer.v)
 
     // the freeze text
     output wire [7:0]  tx_rdata,
@@ -220,12 +221,11 @@ module hdmi_out #(
         .rdata(pxl_rdata), .ev_vsync(px_ev_vsync), .ev_flip(px_ev_flip),
         .ui_clk(ui_clk), .ui_rst(ui_rst), .v_addr(v_addr), .v_cmd(v_cmd), .v_en(v_en),
         .v_rdy(v_rdy), .v_wdf_data(v_wdf_data), .v_wdf_mask(v_wdf_mask), .v_wdf_wren(v_wdf_wren),
-        .v_rd_data(v_rd_data), .v_rd_data_valid(v_rd_data_valid), .v_urgent(v_urgent),
+        .v_rd_data(v_rd_data), .v_rd_data_valid(v_rd_data_valid), .v_urgent(v_urgent), .v_first(v_first),
         .av_ctrl(avc_ctrl), .av_w(avc_w), .av_h(avc_h), .av_stride(avc_stride), .av_front(avc_front), .av_back(avc_back),
         .av_cfg_tgl(avc_cfg), .av_front_tgl(avc_fr), .av_back_tgl(avc_bk),
         .a_rq_tgl(a_rq_tgl), .a_rq_addr(a_rq_addr), .a_rq_stride(a_rq_stride), .a_rq_n(a_rq_n), .a_rq_two(a_rq_two), .a_rq_pair(a_rq_pair),
         .a_done_tgl(a_done_tgl), .a_we_a(a_we_a), .a_we_b(a_we_b), .a_wa(a_wa), .a_wd(a_wd),
-        .av_on(av_mode == 2'd1 || av_mode == 2'd2),
         .vclk(sys_clk), .pix(pix_color), .px(pix_x), .py(pix_y), .v60(v60),
         .clk(pix_clk), .ce(pce), .hact(m_hact), .vact(m_vact), .xact0(m_xact0), .yact0(m_yact0),
         .rgb_in(o_rgb), .de_in(o_de), .hs_in(o_hs), .vs_in(o_vs), .cx_in(o_cx), .cy_in(o_cy),

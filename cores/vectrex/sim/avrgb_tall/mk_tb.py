@@ -3,9 +3,9 @@
 Edits (each must match exactly once, else stop): a 848 x 1080 picture (the Vectrex's alternative picture, id 3, BUF3) in the DDR2 model; the model's line
 accumulator takes 2 .. 5 source lines a row (up to three extra lines, as the Vectrex copy of av_rgb.v) and checks that every source line is consumed;
 phases 13 (50 Hz) and 14 (60 Hz), and 15 / 16 for the standard 424 x 540 picture, with the HDMI side running at 1:1, then the HDMI underrun count.
-Side bars and HDMI black (PX_AVOPT 0x0AC, pix_layer.v / av_rgb.v of the Vectrex copy; run.sh takes pix_layer.v from the folder of the av_rgb.v under test):
+Side bars (PX_AVOPT 0x0AC b1, pix_layer.v / av_rgb.v of the Vectrex copy; run.sh takes pix_layer.v and ddr2_port.v from the folder of the av_rgb.v under test):
 the model's window is ph_nw clocks wide at ph_off (848 / 296 for a portrait source with b1 set, else 1440 / 0), phases 17 .. 19 check every sample with it (17: 424 x 540, 50 Hz,
-18: 848 x 1080, 60 Hz, 19: the 960 x 540 menu with b1 set: unchanged), phases 20 .. 22 probe the HDMI side (requests to the DDR2, non-black pixels, A/V samples still checked)."""
+18: 848 x 1080, 60 Hz, 19: the 960 x 540 menu with b1 set: unchanged), phase 20: HDMI and the A/V port show the 848 x 1080 picture together. The renderer's load is in sim/dual."""
 import sys, os
 tree, out = sys.argv[1], sys.argv[2]
 t = open(os.path.join(tree, "host/sim/avrgb/tb_avrgb.v"), encoding="utf-8").read()
@@ -17,10 +17,11 @@ def r1(old, new):
         sys.exit("mk_tb: anchor matched %d times: %r" % (n, old[:60]))
     t = t.replace(old, new)
 
-r1("    reg  [8:0]  pix_y = 0;\n", "    reg  [8:0]  pix_y = 0;\n    wire av_on_w; wire [23:0] hd_rgb; wire hd_de; integer hd_rq = 0, av_rq = 0, hd_nz = 0, hd_n = 0;\n")
-r1(".vclk(sys_clk), .pix(4'd0), .px(10'd0), .py(9'd0), .v60(1'b0),", ".av_on(av_on_w), .vclk(sys_clk), .pix(4'd0), .px(10'd0), .py(9'd0), .v60(1'b0),")
+r1("    reg  [8:0]  pix_y = 0;\n", "    reg  [8:0]  pix_y = 0;\n    wire v_first; wire [23:0] hd_rgb; wire hd_de; integer hd_rq = 0, av_rq = 0, hd_nz = 0, hd_n = 0;\n")
+r1(".vclk(sys_clk), .pix(4'd0), .px(10'd0), .py(9'd0), .v60(1'b0),", ".v_first(v_first), .vclk(sys_clk), .pix(4'd0), .px(10'd0), .py(9'd0), .v60(1'b0),")
 r1(".rgb(), .de(), .hs(), .vs(), .cx(), .cy());", ".rgb(hd_rgb), .de(hd_de), .hs(), .vs(), .cx(), .cy());")
-r1("    wire [7:0] r_o, g_o, b_o; wire syn_n, fb;\n", "    wire [7:0] r_o, g_o, b_o; wire syn_n, fb;\n    assign av_on_w = (r_mode == 2'd1 || r_mode == 2'd2);\n")
+r1("    wire [7:0] r_o, g_o, b_o; wire syn_n, fb;\n", "    wire [7:0] r_o, g_o, b_o; wire syn_n, fb;\n")
+r1(".v_rd_data_valid(v_valid), .v_urgent(v_urgent),\n        .e_addr(27'd0)", ".v_rd_data_valid(v_valid), .v_urgent(v_urgent), .v_first(v_first),\n        .e_addr(27'd0)")
 r1("BUF2 = 32'h480000;", "BUF2 = 32'h480000, BUF3 = 32'h580000, BUF4 = 32'h760000;")
 r1("    reg [15:0] img2 [0:640*384-1];\n", "    reg [15:0] img2 [0:640*384-1];\n    reg [15:0] img3 [0:848*1080-1];                                  // the Vectrex's alternative picture: R = y[4:0], G = y[10:5], B = x[4:0]\n")
 r1("    function [15:0] srcpix(", """    reg [15:0] img4 [0:424*540-1];                                    // the standard picture, 424 x 540 (overlay on or off: the geometry is the same), same pattern
@@ -85,25 +86,12 @@ r1("        hdmi_on = 0;                                                        
         wr32(12'h0A8, {16'd540, 16'd424});
         r_std = 2'd1;
         if (go(19)) begin wr32(12'h0A8, {16'd1080, 16'd1920}); phase(19, 0, 960, 540, 1920, 0, 312, 1, 0); end   // the menu with the bit set: unchanged (landscape)
-        // HDMI black (PX_AVOPT b0): 424 x 540 on both sides; the HDMI line requests and its non-black pixels are counted over a checked phase
-        wr32(12'h0A8, {16'd540, 16'd424});
-        ph_avopt = 0; hd_rq = 0; av_rq = 0; hd_nz = 0; hd_n = 0;
-        if (go(20)) phase(20, 4, 424, 540, 848, 0, 312, 1, 0);                                // bit clear, analogue on: HDMI reads and shows the picture
-        $display("probe 20 (b0 clear, analogue on):  HDMI requests %0d, HDMI non-black pixels %0d of %0d, A/V requests %0d", hd_rq, hd_nz, hd_n, av_rq);
-        if (go(20) && (hd_rq == 0 || hd_nz == 0 || av_rq == 0)) begin errs = errs + 1; $display("FAIL probe 20: the HDMI side must read and show with b0 clear"); end
-        ph_avopt = 1; hd_rq = 0; av_rq = 0; hd_nz = 0; hd_n = 0;
-        if (go(21)) phase(21, 4, 424, 540, 848, 0, 312, 1, 0);                                // bit set, analogue on: no HDMI reads, black; the A/V samples as before (the phase checks them)
-        $display("probe 21 (b0 set, analogue on):    HDMI requests %0d, HDMI non-black pixels %0d of %0d, A/V requests %0d", hd_rq, hd_nz, hd_n, av_rq);
-        if (go(21) && (hd_rq != 0 || hd_nz != 0 || hd_n == 0 || av_rq == 0)) begin errs = errs + 1; $display("FAIL probe 21: the HDMI side must be black without reads while the analogue port shows the game"); end
-        ph_avopt = 1; hd_rq = 0; av_rq = 0; hd_nz = 0; hd_n = 0;
-        if (go(22)) phase(22, 4, 424, 540, 848, 0, 312, 0, 0);                                // bit set, analogue OFF: HDMI as with b0 clear
-        $display("probe 22 (b0 set, analogue off):   HDMI requests %0d, HDMI non-black pixels %0d of %0d, A/V requests %0d", hd_rq, hd_nz, hd_n, av_rq);
-        if (go(22) && (hd_rq == 0 || hd_nz == 0)) begin errs = errs + 1; $display("FAIL probe 22: the HDMI side must show with the analogue port off"); end
-        ph_avopt = 1; hd_rq = 0; av_rq = 0; hd_nz = 0; hd_n = 0;
-        r_mode = 2'd1;
-        if (go(23)) begin wr32(12'h0A8, {16'd1080, 16'd1920}); phase(23, 0, 960, 540, 1920, 0, 312, 1, 0); end    // bit set, analogue on, the 960 x 540 menu: HDMI keeps showing it
-        $display("probe 23 (b0 set, analogue on, landscape menu): HDMI requests %0d, HDMI non-black pixels %0d of %0d, A/V requests %0d", hd_rq, hd_nz, hd_n, av_rq);
-        if (go(23) && (hd_rq == 0 || hd_nz == 0)) begin errs = errs + 1; $display("FAIL probe 23: the menu must stay on HDMI"); end
+        // both outputs (v0.3.7: PX_AVOPT b0, HDMI black in v0.3.3, does nothing any more): 848 x 1080 on both sides with b0 set; HDMI must read and show it, the A/V samples stay checked
+        wr32(12'h0A8, {16'd1080, 16'd848});
+        r_std = 2'd2; ph_avopt = 3; hd_rq = 0; av_rq = 0; hd_nz = 0; hd_n = 0;
+        if (go(20)) phase(20, 3, 848, 1080, 1696, 1, 312, 1, 0);
+        $display("probe 20 (both outputs): HDMI requests %0d, HDMI non-black pixels %0d of %0d, A/V requests %0d", hd_rq, hd_nz, hd_n, av_rq);
+        if (go(20) && (hd_rq == 0 || hd_nz == 0 || av_rq == 0)) begin errs = errs + 1; $display("FAIL probe 20: HDMI must show the game while the analogue port does"); end
         ph_avopt = 0;
         rd_status; $display("HDMI side after the 848x1080 phases: lines not shown for underrun %0d", st[15:8]); if (st[15:8] != 0) errs = errs + 1;
         hdmi_on = 0;                                                           // the rest without""")

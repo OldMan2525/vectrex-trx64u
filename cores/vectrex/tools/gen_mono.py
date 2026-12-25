@@ -12,11 +12,14 @@ The copy = the PET copy plus
   hdmi_out.v         .r_std(av_std) (Picture rate) in place of the PET's av_v60 choice
   av_rgb.v           two-line source steps 2..5 lines a row (was 2..3): the 848x1080 alternative picture fits the window;
                      side bars: a portrait source is spread over 848 clocks (centred, black outside) when r_ctrl b4 is set
-  pix_layer.v, hdmi_out.v   PX_AVOPT (0x0AC): b0 HDMI black (no DDR2 reads) while the A/V port is on and the shown picture is portrait, b1 side bars (-> av_ctrl b4)
+  pix_layer.v        PX_AVOPT (0x0AC) b1: side bars (-> av_ctrl b4); the DDR2 fetcher replaced by tools/host_edits/pix_fetch.v: HDMI lines go before A/V lines word by word, so HDMI
+                     and the A/V port show the game together without a late HDMI line (sim/dual)
+  ddr2_port.v, hdmi_out.v, top.v   v_first: mig_arb holds the core's engine (the smooth renderer) back while an HDMI line is read
+  bootrom_pkg.vhd    host/bootrom_core_pkg.vhd, the cores' boot ROM (T320): with the PET copy's own a start with Core program = Flash hangs
   FROM               documents this
 Every regex edit must match EXACTLY once or the script stops. --check regenerates into a temp dir and diffs the whole folder against the tree.
 """
-import argparse, filecmp, os, re, shutil, sys, tempfile
+import argparse, filecmp, hashlib, os, re, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VX = os.path.normpath(os.path.join(HERE, ".."))
@@ -96,6 +99,9 @@ def edit_top(t):
                "    wire [64:0] hk_mask;\n", "top.v wires")
     t = after1(t, "        .mix_l(mix_l), .mix_r(mix_r), .mix_spk(mix_spk), .master_vol(master_vol), .tone_sel(tone_sel),\n",
                "        .hk_mod_a(hk_mod_a), .hk_mod_b(hk_mod_b), .hk_mask(hk_mask),\n", "top.v ultimate_sys connection")
+    t = repl1(t, "    wire         v_en, v_rdy, v_wdf_wren, v_rd_valid, v_urgent;\n", "    wire         v_en, v_rdy, v_wdf_wren, v_rd_valid, v_urgent, v_first;\n", "top.v v_first wire")
+    t = repl1(t, "        .v_urgent(v_urgent),\n", "        .v_urgent(v_urgent), .v_first(v_first),\n", "top.v mig_arb v_first")
+    t = repl1(t, ".v_rd_data_valid(v_rd_valid), .v_urgent(v_urgent),\n", ".v_rd_data_valid(v_rd_valid), .v_urgent(v_urgent), .v_first(v_first),\n", "top.v hdmi_out v_first")
     t = after1(t, "        .app_restore(app_restore), .app_reset(app_reset), .app_freeze(app_freeze),\n",
                "        .hk_mod_a(hk_mod_a), .hk_mod_b(hk_mod_b), .hk_mask(hk_mask),\n", "top.v app_input connection")
     return t
@@ -138,7 +144,9 @@ def edit_hdmi_out(t):
     # the analogue picture follows the host's Picture rate (0x4F0A b3:2, av_std) as the generic host/hdmi_out.v does; the PET copy takes it from the
     # machine's 60 Hz setting (av_v60). The Vectrex's layer 2 ties av_v60 to 0, so the port stays but is unused in this copy.
     t = repl1(t, ".r_std(av_v60 ? 2'd2 : 2'd1)", ".r_std(av_std)", "hdmi_out.v r_std")
-    t = repl1(t, "        .vclk(sys_clk), .pix(pix_color), .px(pix_x), .py(pix_y), .v60(v60),\n", "        .av_on(av_mode == 2'd1 || av_mode == 2'd2),\n        .vclk(sys_clk), .pix(pix_color), .px(pix_x), .py(pix_y), .v60(v60),\n", "hdmi_out.v av_on")
+    t = after1(t, "    output wire        v_urgent,\n",
+               "    output wire        v_first,             // Vectrex copy: an HDMI line is being read, before the engine too (pix_layer.v)\n", "hdmi_out.v v_first port")
+    t = repl1(t, ".v_rd_data_valid(v_rd_data_valid), .v_urgent(v_urgent),\n", ".v_rd_data_valid(v_rd_data_valid), .v_urgent(v_urgent), .v_first(v_first),\n", "hdmi_out.v v_first")
     t = repl1(t, "    wire _unused_av_std = &{1'b0, av_std};\n",
               "    // Vectrex copy (gen_mono.py): av_std now drives r_std; av_v60 (tied 0 by this core's layer 2) is unused here\n"
               "    wire _unused_av_v60 = &{1'b0, av_v60};\n", "hdmi_out.v unused")
@@ -177,35 +185,42 @@ def edit_av_rgb(t):
     return t
 
 
+FETCH_SHA = "e23bad522be35321"      # sha256 (first 16) of the PET copy's fetcher that tools/host_edits/pix_fetch.v replaces: a host that changes it stops the script
+
+
 def edit_pix_layer(t):
-    # PX_AVOPT (0x0AC, write only, page 6): b0 HDMI black while the analogue port shows the game's (portrait) picture; b1 side bars (av_ctrl b4, av_rgb.v)
-    t = after1(t, "    input  wire         vclk,\n",
-               "    input  wire         av_on,                  // Vectrex copy: the A/V port is on (mode RGB or S-Video; clk_sys, quasi static), for PX_AVOPT b0\n", "pix_layer.v port")
+    # PX_AVOPT (0x0AC, write only, page 6): b1 side bars (av_ctrl b4, av_rgb.v). b0 (HDMI black while the analogue port is on, v0.3.3) is gone: both outputs show the game.
     t = after1(t, "    reg [6:0]  r_ctrl = 7'h22;\n",
-               "    reg [1:0]  r_avopt = 2'd0;         // Vectrex copy, PX_AVOPT: b0 HDMI black in game while the analogue port is on, b1 side bars on the analogue picture\n", "pix_layer.v r_avopt")
+               "    reg        r_sidebars = 1'b0;      // Vectrex copy, PX_AVOPT b1: side bars on the analogue picture\n", "pix_layer.v r_sidebars")
     t = repl1(t, "    assign av_ctrl = r_ctrl; assign av_w = r_w;",
-              "    assign av_ctrl = {r_ctrl[6:5], r_avopt[1], r_ctrl[3:0]};      // Vectrex copy: b4 (unused by the layer, 'the old scale') = side bars for av_rgb.v\n    assign av_w = r_w;", "pix_layer.v av_ctrl")
+              "    assign av_ctrl = {r_ctrl[6:5], r_sidebars, r_ctrl[3:0]};      // Vectrex copy: b4 (unused by the layer, 'the old scale') = side bars for av_rgb.v\n    assign av_w = r_w;", "pix_layer.v av_ctrl")
     t = after1(t, "                12'h0A0: r_key        <= wv[16:0];\n",
-               "                12'h0AC: r_avopt      <= wv[1:0];\n", "pix_layer.v write")
-    t = after1(t, "    reg [6:0]  c_ctrl = 7'h22;\n",
-               "    reg        c_avopt0 = 1'b0;         // Vectrex copy: PX_AVOPT b0, taken with the other settings\n"
-               "    (* ASYNC_REG = \"TRUE\" *) reg [1:0] s_avon = 2'd0;\n"
-               "    always @(posedge clk) s_avon <= {s_avon[0], av_on};\n"
-               "    reg        f_hoff = 1'b0;           // the frame's: HDMI shows black and asks the DDR2 for nothing\n", "pix_layer.v c_avopt0")
-    t = repl1(t, "            c_ctrl <= r_ctrl; c_w <= r_w; c_h <= r_h; c_stride <= r_stride;\n",
-              "            c_ctrl <= r_ctrl; c_w <= r_w; c_h <= r_h; c_stride <= r_stride; c_avopt0 <= r_avopt[0];\n", "pix_layer.v copy")
-    # HDMI off only for the game's picture (portrait: the Vectrex's 424 x 540 / 848 x 1080); the host's menu (960 x 540 and the like) is landscape and stays on HDMI
-    t = repl1(t, "    wire       en_new = c_ctrl[0] && (c_ctrl[3:1] == 3'd1 || fmt2_new) && ",
-              "    wire       hoff_new = c_avopt0 && s_avon[1] && c_w < c_h;   // Vectrex copy: analogue on, the shown picture is portrait (the game; the menu is landscape)\n"
-              "    wire       en_new = !hoff_new && c_ctrl[0] && (c_ctrl[3:1] == 3'd1 || fmt2_new) && ", "pix_layer.v en_new")
-    t = repl1(t, "            f_en   <= en_new;\n", "            f_en   <= en_new;\n            f_hoff <= hoff_new;\n", "pix_layer.v f_hoff")
-    t = repl1(t, "            rgb[8*i +: 8] <= on8_ ? vrgb[8][8*i +: 8] + p8[i][15:8] : vrgb[8][8*i +: 8];",
-              "            rgb[8*i +: 8] <= f_hoff ? 8'd0 : on8_ ? vrgb[8][8*i +: 8] + p8[i][15:8] : vrgb[8][8*i +: 8];", "pix_layer.v black")
-    return t
+               "                12'h0AC: r_sidebars   <= wv[1];\n", "pix_layer.v write")
+    # HDMI and A/V lines fetched side by side (the reason is in host_edits/pix_fetch.v)
+    t = after1(t, "    output reg          v_urgent = 1'b0,\n",
+               "    output wire         v_first,                // Vectrex copy: an HDMI line is being read (or an A/V request is late): before the engine too\n", "pix_layer.v v_first port")
+    a, b = "    reg        nxt = 1'b0, run = 1'b0;\n", "    // ======================= still capture (vclk)"
+    if t.count(a) != 1 or t.count(b) != 1:
+        sys.exit("gen_mono: pix_layer.v: the fetcher's first line matched %d times, its end %d times" % (t.count(a), t.count(b)))
+    i, j = t.index(a), t.index(b)
+    sha = hashlib.sha256(t[i:j].encode()).hexdigest()[:16]
+    if sha != FETCH_SHA:
+        sys.exit("gen_mono: pix_layer.v: the host's DDR2 fetcher changed (sha256 %s, expected %s): compare it with tools/host_edits/pix_fetch.v before taking it" % (sha, FETCH_SHA))
+    return t[:i] + rd(os.path.join(HERE, "host_edits/pix_fetch.v")) + t[j:]
+
+
+def edit_ddr2_port(t):
+    # mig_arb: v_first holds the core's engine back while an HDMI line is read, also in the clocks the video client waits for room (rq_n = V_READS), so no write splits the burst
+    t = after1(t, "    input  wire         v_urgent,           // before the pair, not only in turn\n",
+               "    input  wire         v_first,            // Vectrex copy: before the engine\n", "ddr2_port.v v_first port")
+    return repl1(t, "e_en && !(v_ok && v_urgent);", "e_en && !(v_en && v_first);", "ddr2_port.v eng")
 
 
 EDITS = {"overlay.v": edit_overlay, "app_input.v": edit_app_input, "top.v": edit_top, "ultimate_sys.vhd": edit_sys,
-         "hdmi_out.v": edit_hdmi_out, "av_rgb.v": edit_av_rgb, "pix_layer.v": edit_pix_layer}
+         "hdmi_out.v": edit_hdmi_out, "av_rgb.v": edit_av_rgb, "pix_layer.v": edit_pix_layer, "ddr2_port.v": edit_ddr2_port}
+
+
+BOOTROM_BLOB = "886c4cff07"   # git blob of host/bootrom_core_pkg.vhd (v0.3.4 .. v0.3.7)
 
 
 def build(ref, out):
@@ -218,6 +233,18 @@ def build(ref, out):
     shutil.copytree(src, dst)
     for name, fn in EDITS.items():
         wr(os.path.join(dst, name), fn(rd(os.path.join(src, name))))
+    # The boot ROM (rix-multicore-management notes/large-core-60hz-menu-recipe.md, T320 / MultiCore #392): the PET copy carries the host's fast-start ROM (blob fbd3547c), which takes the
+    # FTST marker of "Core program = Flash" for a failed fast start and waits for JTAG. A core takes host/bootrom_core_pkg.vhd as its bootrom_pkg.vhd, as acorn26 and cps1 do.
+    core_rom = os.path.join(ref, "host/bootrom_core_pkg.vhd")
+    if not os.path.isfile(core_rom):
+        sys.exit("gen_mono: %s not found (host 0.3.4 or later)" % core_rom)
+    with open(core_rom, "rb") as f:
+        blob = f.read()
+    h = hashlib.sha1(b"blob %d\0" % len(blob) + blob).hexdigest()
+    if not h.startswith(BOOTROM_BLOB):
+        sys.exit("gen_mono: host/bootrom_core_pkg.vhd is blob %s, not %s: check it is still the core boot ROM before taking it" % (h[:10], BOOTROM_BLOB))
+    with open(os.path.join(dst, "bootrom_pkg.vhd"), "wb") as f:
+        f.write(blob)
     files = sorted(os.path.relpath(os.path.join(r, f), dst) for r, _, fs in os.walk(dst) for f in fs if f != "FROM")
     frm = rd(os.path.join(src, "FROM"))
     frm = frm[:frm.index("Files:")] if "Files:" in frm else frm
@@ -229,11 +256,13 @@ def build(ref, out):
            "  Vectrex app writes it (hk_defaults.h). The PET copy lacks it.\n"
            "- hdmi_out.v: .r_std(av_std), the host's Picture rate (0x4F0A b3:2; 0 follows pix_y, which this core's raster makes 50 Hz), as the generic host/hdmi_out.v; av_v60 stays, unused;\n"
            "- av_rgb.v: a two-line source steps 2 .. 5 lines a row (x1..x3) instead of 2 or 3: the alternative picture 848 x 1080 needs 4.0 (50 Hz) / 4.8 (60 Hz) lines a row.\n"
-           "- pix_layer.v (+ hdmi_out.v: .av_on): PX_AVOPT, write only at 0x0AC of page 6: b0 = the HDMI side shows black and asks the DDR2 for nothing while the A/V port is on (RGB / S-Video) and the shown\n"
-           "  picture is portrait (W < H: the game; the host menu is landscape); b1 = side bars, passed to av_rgb.v as av_ctrl b4 (bit 4 of PX_CTRL, unused by the layer, is replaced on that path only);\n"
+           "- pix_layer.v: PX_AVOPT, write only at 0x0AC of page 6: b1 = side bars, passed to av_rgb.v as av_ctrl b4 (bit 4 of PX_CTRL, unused by the layer, is replaced on that path only);\n"
+           "- pix_layer.v also: the DDR2 fetcher is tools/host_edits/pix_fetch.v: an HDMI line goes before the A/V lines word by word (the PET copy's finishes an A/V request of two lines first, which made\n"
+           "  848 x 1080 HDMI lines late whenever the A/V port was on: the HDMI streaks); new output v_first through hdmi_out.v and top.v to mig_arb (ddr2_port.v), which holds the core's engine back while it is high;\n"
+           "- bootrom_pkg.vhd: replaced by host/bootrom_core_pkg.vhd of that tree (blob 886c4cff07, the large cores' boot ROM: T320, MultiCore #392);\n"
            "- av_rgb.v also: with r_ctrl b4 and a portrait source the picture is spread over 1080 W / H = 848 clocks instead of 1440, centred (f_nw, f_off, ha_cmp), black outside.\n"
-           "Host 0.3.0: the PET copy carries T253 (the P7 keyboard scan) and the T259 A/V port (av_rgb.v, AVID_* ports in top.v, av_v60 from layer 2 = layer2_extra in\n"
-           "mono/core.toml; hdmi_out.v, pix_layer.v, mode_req.v, overlay.v, hdmi_enc/packet_picker.sv); this copy has them unchanged. The Vectrex's layer 2 ties av_v60 to 0 (50 Hz).\n\n"
+           "Host 0.3.7 (PET copy unchanged since 0.3.3): the PET copy carries T253 (the P7 keyboard scan) and the T259 A/V port (av_rgb.v, AVID_* ports in top.v, av_v60 from layer 2;\n"
+           "hdmi_out.v, pix_layer.v, mode_req.v, overlay.v, hdmi_enc/packet_picker.sv); this copy has them unchanged. The Vectrex's layer 2 ties av_v60 to 0 (50 Hz).\n\n"
            "--- the PET copy's FROM ---\n" + frm + "Files:\n" + "\n".join(files) + "\n")
     wr(os.path.join(dst, "FROM"), frm)
     return files

@@ -1,7 +1,7 @@
 # Vectrex (experimental)
 
 GCE / Milton Bradley Vectrex for TRX64U-MultiCore, ported from [Vectrex_MiSTer](https://github.com/MiSTer-devel/Vectrex_MiSTer) (see `rtl/NOTICE`).
-Tested on a C64 Ultimate with host 0.3.3 (see the root README for versions).
+Tested on a C64 Ultimate with host 0.3.7 (see the root README for versions).
 
 - Machine: MC6809 at 1.5 MHz, VIA 6522, AY-3-8912 (jt49), 1 KB RAM, Videodr0me's analog beam model (integrators, ZERO, RAMP, BLANK delays).
   Runs on the host's sys_clk with a 24 MHz clock enable that follows the System Mode (`rtl/trx/vectrex_nco.v`).
@@ -25,7 +25,7 @@ Tested on a C64 Ultimate with host 0.3.3 (see the root README for versions).
 - USB gamepads (the app's pad service, as for the SNES/NES cores): pad 1 = player 1, pad 2 = player 2, OR-ed with the above. Default map: D-pad/stick =
   stick, X/left = button 1, Y/top = 2, B/right = 3 (thrust in Mine Storm), A/bottom = 4 (fire); 'Map buttons, pad 1/2' on the Input tab remaps.
 - 'Video system' (NTSC 60 Hz default, PAL 50 Hz), as the SNES core: the host's 50 / 60 Hz picture family (HDMI timing and the analogue port's rate). The game itself runs at 50 Hz (BIOS timer); at 60 Hz the picture repeats frames.
-- Analogue (A/V port): with the host's 'Analog' item on RGB / S-Video (or From Host with one of them) HDMI is black while a game runs (no DDR2 reads for it, so the 15 kHz picture is not disturbed); the menus stay on HDMI.
+- Analogue (A/V port): with the host's 'Analog' item on RGB / S-Video (or From Host with one of them) the game is on HDMI and on the A/V port at the same time, with every enhancement on.
   'Analog shape': Side bars (default; the portrait picture in its own shape, centred) or Stretched (over the whole width). PAL 50 on an NTSC-timed analogue monitor can clip top and bottom.
 
 TODO(user): brightness, decay and audio level settings are not yet documented here beyond the on-screen settings names.

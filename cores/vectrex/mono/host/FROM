@@ -6,11 +6,13 @@ It is a copy of cores/pet/mono/host/ of that tree plus these edits:
   Vectrex app writes it (hk_defaults.h). The PET copy lacks it.
 - hdmi_out.v: .r_std(av_std), the host's Picture rate (0x4F0A b3:2; 0 follows pix_y, which this core's raster makes 50 Hz), as the generic host/hdmi_out.v; av_v60 stays, unused;
 - av_rgb.v: a two-line source steps 2 .. 5 lines a row (x1..x3) instead of 2 or 3: the alternative picture 848 x 1080 needs 4.0 (50 Hz) / 4.8 (60 Hz) lines a row.
-- pix_layer.v (+ hdmi_out.v: .av_on): PX_AVOPT, write only at 0x0AC of page 6: b0 = the HDMI side shows black and asks the DDR2 for nothing while the A/V port is on (RGB / S-Video) and the shown
-  picture is portrait (W < H: the game; the host menu is landscape); b1 = side bars, passed to av_rgb.v as av_ctrl b4 (bit 4 of PX_CTRL, unused by the layer, is replaced on that path only);
+- pix_layer.v: PX_AVOPT, write only at 0x0AC of page 6: b1 = side bars, passed to av_rgb.v as av_ctrl b4 (bit 4 of PX_CTRL, unused by the layer, is replaced on that path only);
+- pix_layer.v also: the DDR2 fetcher is tools/host_edits/pix_fetch.v: an HDMI line goes before the A/V lines word by word (the PET copy's finishes an A/V request of two lines first, which made
+  848 x 1080 HDMI lines late whenever the A/V port was on: the HDMI streaks); new output v_first through hdmi_out.v and top.v to mig_arb (ddr2_port.v), which holds the core's engine back while it is high;
+- bootrom_pkg.vhd: replaced by host/bootrom_core_pkg.vhd of that tree (blob 886c4cff07, the large cores' boot ROM: T320, MultiCore #392);
 - av_rgb.v also: with r_ctrl b4 and a portrait source the picture is spread over 1080 W / H = 848 clocks instead of 1440, centred (f_nw, f_off, ha_cmp), black outside.
-Host 0.3.0: the PET copy carries T253 (the P7 keyboard scan) and the T259 A/V port (av_rgb.v, AVID_* ports in top.v, av_v60 from layer 2 = layer2_extra in
-mono/core.toml; hdmi_out.v, pix_layer.v, mode_req.v, overlay.v, hdmi_enc/packet_picker.sv); this copy has them unchanged. The Vectrex's layer 2 ties av_v60 to 0 (50 Hz).
+Host 0.3.7 (PET copy unchanged since 0.3.3): the PET copy carries T253 (the P7 keyboard scan) and the T259 A/V port (av_rgb.v, AVID_* ports in top.v, av_v60 from layer 2;
+hdmi_out.v, pix_layer.v, mode_req.v, overlay.v, hdmi_enc/packet_picker.sv); this copy has them unchanged. The Vectrex's layer 2 ties av_v60 to 0 (50 Hz).
 
 --- the PET copy's FROM ---
 Copy of the host files cores/pet/mono/build_mono.tcl reads, taken from host/ at commit aa45528c2 (branch t164, T164 hdmi_timing fix included).

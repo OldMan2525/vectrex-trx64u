@@ -4,13 +4,14 @@ GCE / Milton Bradley Vectrex core for the C64 Ultimate "TRX64U-MultiCore" host b
 ported from [Vectrex_MiSTer](https://github.com/MiSTer-devel/Vectrex_MiSTer). It is a **large core** (its own bitstream; power-cycle the C64U to return
 to the menu). Details of the machine, controls and overlays: [`cores/vectrex/README.md`](cores/vectrex/README.md).
 
-Status: working, tested on a C64 Ultimate with host 0.3.3 (see Versions). Experimental core: please report problems as GitHub issues.
+Status: working, tested on a C64 Ultimate with host 0.3.7 (see Versions). Experimental core: please report problems as GitHub issues.
 
 ## Features
 - Smooth, anti-aliased vectors at 1080p with a Gaussian beam profile
 - Bloom and halo around the beam
 - `.art` overlays (Vectrex_MiSTer format), loaded beside the game or from the Library
 - USB gamepads (pad 1 and 2) next to the C64 joystick ports and the keyboard
+- HDMI and the analogue (A/V) port show the game at the same time, at full quality
 - Video system: NTSC 60 Hz (default) or PAL 50 Hz; analogue (A/V port) output with the setting 'Analog shape' (Side bars or Stretched)
 - Mine Storm (no cartridge) gets its overlay automatically (`minestorm*.art` in the core's roms folder)
 - Cartridges `.vec`, `.bin`, `.gam` up to 64 KB
@@ -24,6 +25,7 @@ The core version follows the host version it was built and tested against. Updat
 | v0.2.0 | 0.2.0 | large core, smooth vectors, bloom, halo; its source here was the older partial (DFX) variant |
 | v0.2.1 | 0.2.1 (TRX64U-MultiCore tag v0.2.1) | same features; the source in this repo matches the released core |
 | v0.3.3 | 0.3.3 (TRX64U-MultiCore tag v0.3.3) | the core has its own app (still one `.cor`); Video system, analogue output; tested on host 0.3.3 (later hosts should work; older ones untested) |
+| v0.3.7 | 0.3.7 (TRX64U-MultiCore tag v0.3.7) | HDMI and the A/V port together, without the HDMI streaks; app on SDK 0.8.1 |
 
 ## ROMs
 No ROM or BIOS is in this repository or in the `.cor`. The 8 KB Vectrex BIOS (`exec_rom.bin`, MAME `vectrex.zip`; also `vectrex.bin`, `system.img`, `bios.bin`)
@@ -32,24 +34,26 @@ Overlays (`.art`): `<game>.art` beside the game's `.vec` loads with it; the Mine
 or a file whose name starts with `minestorm`). On the stick that folder is `/cores/vectrex/roms`.
 
 ## Installing
-Built and tested on host v0.3.3 (host 0.3.3 or later recommended; older hosts untested). Copy `vectrex.cor` to the stick as for any large core and put the BIOS in `/cores/vectrex/roms`.
-Settings that are new in v0.3.3: 'Video system' (NTSC 60 Hz default / PAL 50 Hz) and 'Analog shape' (Side bars default / Stretched). With the host's Analog item on RGB / S-Video,
-HDMI is black while a game runs (the 15 kHz analogue picture needs the memory bandwidth the HDMI frame reads would take); the menus stay on HDMI.
-**For the game picture on HDMI, the analogue output must be OFF** (F5 > 2 Video > Analog > Off). The core may start with analogue on, taken over from the host's
-settings; if the game screen on HDMI stays black, turn Analog off (recommended for HDMI use).
+Built and tested on host v0.3.7 (host 0.3.7 recommended; older hosts untested). Copy `vectrex.cor` to `/cores` on the stick, keep that name, and put the BIOS in `/cores/vectrex/roms`.
+Video settings: 'Video system' (NTSC 60 Hz default / PAL 50 Hz) and 'Analog shape' (Side bars default / Stretched). The host's Analog item (F5 > 2 Video > Analog) switches the A/V port on
+(RGB / S-Video) or off; HDMI shows the game either way.
 
 ## Building
 This repository is an overlay, not a full checkout. You need a [TRX64U-MultiCore](https://github.com/Jondalar/TRX64U-MultiCore) checkout at tag
-`v0.3.3` (commit 4bcf94c0) and the host's build tools (Vivado 2024.1, see the host's documentation), then, from the root of that checkout:
+`v0.3.7` (commit d33b827f), the host's build tools (Vivado 2024.1, a RISC-V GCC, see the host's documentation) and the SDK package `trx64-sdk-0.8.1.tar.gz`
+from https://github.com/trx64-mc/sdk-foundation/releases, then, from the root of that checkout:
 
 ```
 cp -r <this repo>/cores/vectrex cores/               # the core and its own app (cores/vectrex/app); nothing goes into coreapp/
 python3 cores/vectrex/tools/register_vectrex.py     # registers the core; idempotent, stops naming file and anchor if the tree differs
 python3 cores/vectrex/tools/gen_mono.py --check      # the host copy in cores/vectrex/mono/host must match this tree
-cores/vectrex/mono/build.sh                          # bitstream (see its header for --pack-cor and the .cor)
+cores/vectrex/mono/build.sh                          # bitstream (see its header)
+python3 cores/vectrex/tools/sdk_alt_flips.py trx64-sdk-0.8.1.tar.gz sdk    # a copy of the SDK package with one change, see below
+bash tools/sdk_core_app.sh sdk/trx64-sdk-0.8.1.tar.gz vectrex app-out      # the core's app
+tools/pack_large_cor.sh ...                          # bitstream + app -> vectrex.cor; the exact call is in cores/vectrex/tools/pack_vm.sh
 ```
-`register_vectrex.py` edits the host's shared files (core table, Makefile, tests, docs, ROM table, and `coreapp/src/video.cc`/`video.h` for the
-smooth picture with its own buffers); all those edits are in that script only. `cores/vectrex/mono/host/` is generated by `gen_mono.py` from
+`register_vectrex.py` edits the host's shared files (identity check, ROM table, layers list, logos, docs, CI lists); all those edits are in that script only.
+`sdk_alt_flips.py` lets the SDK's video service flip the smooth picture, which has frame buffers of its own; without it that picture stands still. `cores/vectrex/mono/host/` is generated by `gen_mono.py` from
 `cores/pet/mono/host` of the host tree, so a new host release means regenerating it. Simulation benches: `cores/vectrex/sim/`.
 
 ## Licence

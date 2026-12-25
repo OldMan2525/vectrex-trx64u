@@ -23,8 +23,8 @@ jobs:
     if: ${{ github.repository == 'OldMan2525/vectrex-trx64u' && (github.event_name == 'workflow_dispatch' || !github.event.release.prerelease) }}
     permissions:
       contents: read
-    # pinned to a commit of the registry (its main of 2026-12-17); move it on purpose, not by itself
-    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@02f5690c99d2cd00f9ba2dfbb02f2260ae8275c7
+    # pinned to a commit of the registry (the one the x16 v0.3.7 release used); move it on purpose, not by itself
+    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@d54a5b229748b435661d9a6640b3b31933865c18
     with:
       release: ${{ github.event_name == 'workflow_dispatch' && inputs.release || github.event.release.tag_name }}
       maintainer: OldMan2525

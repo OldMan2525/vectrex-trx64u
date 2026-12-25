@@ -578,7 +578,8 @@ module vectrex_smooth #(
     reg         o_line = 1'b0;                   // a line is streaming
     reg  [8:0]  ox = 9'd0;                       // pixel pair 0 .. 423
     wire [10:0] oL = {ob, oj};
-    // the write FIFO: 256 words
+    // the write FIFO: 256 words. A line (106 words) starts at 140 or fewer: up to two words of the line before are still in the pipeline and not counted in wf_cnt, so 140 + 2 + 106 = 248 fit
+    // even when the DDR2 takes nothing for the whole line. (It was 150: 258 words, and a stalled DDR2 let the end of a line overwrite word 61 two lines above: a white dot at column 488, 2026-12-25.)
     (* ram_style = "block" *) reg [127:0] wf [0:255];
     reg  [8:0]  wf_w = 9'd0, wf_r = 9'd0;
     wire [8:0]  wf_cnt = wf_w - wf_r;
@@ -622,7 +623,7 @@ module vectrex_smooth #(
         c1 <= 1'b0;
         if (o_go) begin o_act <= 1'b1; ob <= oband; oj <= 3'd0; o_line <= 1'b0; end
         else if (o_act && !o_line) begin
-            if (ovl_ready && gl_ready && wf_cnt <= 9'd150) begin o_line <= 1'b1; ox <= 9'd0; end
+            if (ovl_ready && gl_ready && wf_cnt <= 9'd140) begin o_line <= 1'b1; ox <= 9'd0; end
         end else if (o_line) begin
             // c0: this pair's address
             c1 <= 1'b1; ca1 <= {oj, ox}; x1q <= ox[1:0]; xb1 <= ox[2:0];

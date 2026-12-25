@@ -104,6 +104,7 @@ module mig_arb #(
     output wire         v_wdf_rdy,
     output wire         v_rd_data_valid,    // data on c_rd_data
     input  wire         v_urgent,           // before the pair, not only in turn
+    input  wire         v_first,            // Vectrex copy: before the engine
 
     input  wire [26:0]  e_addr,             // trx_engine, as cart_fill
     input  wire [2:0]   e_cmd,
@@ -148,7 +149,7 @@ module mig_arb #(
     wire       cart = ok && c_en;
     wire       pair = pending[1] | pending[0];
     wire       v_ok = ok && !c_en && !pending[2] && v_en && rq_n < V_READS;
-    wire       eng  = ok && !c_en && !pending[2] && e_en && !(v_ok && v_urgent);
+    wire       eng  = ok && !c_en && !pending[2] && e_en && !(v_en && v_first);
     wire       vid  = v_ok && !eng && (!pair || vturn || v_urgent);
     wire       go   = ok && !c_en && pending != 3'b000 && !vid && !eng;
     wire [1:0] pick = pending[2] ? 2'd2 :

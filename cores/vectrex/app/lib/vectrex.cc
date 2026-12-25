@@ -370,12 +370,12 @@ static int op_set_system(CoreCtx *c, const OpArgs &a, OpOut &)
     c->io->wr(VECTREX_VXMODE, vx_value());
     return OPE_OK;
 }
-// PX_AVOPT (vectrex_regs.h): HDMI black is always requested; the gateware applies it only while the host's Analog item is RGB / S-Video (or From Host with one of them) and the
-// shown picture is the game's (portrait), so the menu and an HDMI-only setup are unaffected. Written at the core's start (release) and when the shape changes.
+// PX_AVOPT (vectrex_regs.h): the shape of the analogue picture. HDMI shows the game at the same time (until v0.3.3 it was black while the analogue port was on). Written at the core's start
+// (release) and when the shape changes.
 static bool g_sidebars = true;
 static void avopt_apply(CoreCtx *c)
 {
-    const uint8_t v = (uint8_t)(VECTREX_AVOPT_HDMI_BLACK | (g_sidebars ? VECTREX_AVOPT_SIDEBARS : 0));
+    const uint8_t v = (uint8_t)(g_sidebars ? VECTREX_AVOPT_SIDEBARS : 0);
     for (uint32_t i = 0; i < 4; i++) c->io->wr(VECTREX_PX_AVOPT + i, i == 0 ? v : 0);   // byte 3 commits
 }
 static int op_set_shape(CoreCtx *c, const OpArgs &a, OpOut &) { g_sidebars = a.i(0) == 0; avopt_apply(c); return OPE_OK; }
@@ -414,7 +414,7 @@ static int vectrex_release(CoreCtx *c, char *msg, int msglen)
     if (!c->program_loaded && !g_ov_loaded) ov_for_bios(c);   // no cartridge = Mine Storm: its overlay, unless one is loaded (the person's choice stays)
     if (g_ov_loaded) ov_apply(c, msg, msglen);             // a reloaded core starts with the power-up palette and the overlay off
     c->io->wr(VECTREX_VXMODE, vx_value());                 // ... and with standard vectors, no glow
-    avopt_apply(c);                                        // HDMI black in game while the analogue port is on, side bars (setting)
+    avopt_apply(c);                                        // side bars on the analogue picture (setting)
     c->io->wr(VECTREX_CTRL, 0);
     c->io->mode_reset(false);
     return 0;
