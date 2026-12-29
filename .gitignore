@@ -19,3 +19,5 @@ cores/vectrex/sim/rom/
 .Xil/
 build_*/
 dist/
+v0310_out/
+s0310_out/

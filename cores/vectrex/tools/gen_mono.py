@@ -3,7 +3,7 @@
 
   python3 cores/vectrex/tools/gen_mono.py [--ref <TRX64U-MultiCore checkout>] [--check]
 
-Reads (read only) <ref>/cores/pet/mono/host and writes cores/vectrex/mono/host: Alex's rule 'Copies instead' (tools/check_large_copies.py),
+Reads (read only) cores/pet/mono/host of the tag v0.3.7 in the git repository <ref> (later releases have no PET in their tree; no host file a large core copies changed) and writes cores/vectrex/mono/host: Alex's rule 'Copies instead' (tools/check_large_copies.py),
 so a host fix (here: release 0.3.0: T259 A/V port, T253 I2C fix) reaches this core by regenerating the copy from a newer tree, then rebuilding.
 The copy = the PET copy plus
   overlay.v          the two $readmemh paths point into cores/vectrex/mono/host/mem/
@@ -19,7 +19,7 @@ The copy = the PET copy plus
   FROM               documents this
 Every regex edit must match EXACTLY once or the script stops. --check regenerates into a temp dir and diffs the whole folder against the tree.
 """
-import argparse, filecmp, hashlib, os, re, shutil, sys, tempfile
+import argparse, filecmp, hashlib, io, os, re, shutil, subprocess, sys, tarfile, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VX = os.path.normpath(os.path.join(HERE, ".."))
@@ -220,13 +220,20 @@ EDITS = {"overlay.v": edit_overlay, "app_input.v": edit_app_input, "top.v": edit
          "hdmi_out.v": edit_hdmi_out, "av_rgb.v": edit_av_rgb, "pix_layer.v": edit_pix_layer, "ddr2_port.v": edit_ddr2_port}
 
 
-BOOTROM_BLOB = "886c4cff07"   # git blob of host/bootrom_core_pkg.vhd (v0.3.4 .. v0.3.7)
+BOOTROM_BLOB = "886c4cff07"   # git blob of host/bootrom_core_pkg.vhd (v0.3.4 .. v0.3.10)
+PET_TAG = "v0.3.7"            # the last MultiCore release with the PET in its tree
+PET_TREE = "6b50cd7f0333cc9734b260867557494ec17af8a7"   # git tree id of its cores/pet/mono/host
 
 
 def build(ref, out):
-    src = os.path.join(ref, "cores/pet/mono/host")
-    if not os.path.isdir(src):
-        sys.exit("gen_mono: %s not found (--ref must be a TRX64U-MultiCore tree)" % src)
+    g = ["git", "-C", ref]
+    tree = subprocess.run(g + ["rev-parse", "-q", "--verify", PET_TAG + ":cores/pet/mono/host"], capture_output=True, text=True).stdout.strip()
+    if tree != PET_TREE:
+        sys.exit("gen_mono: cores/pet/mono/host of the tag %s in %s is %s, not %s (--ref must be a TRX64U-MultiCore clone that has the tag)" % (PET_TAG, ref, tree or "missing", PET_TREE))
+    tmp = tempfile.mkdtemp()
+    with tarfile.open(fileobj=io.BytesIO(subprocess.run(g + ["archive", PET_TAG, "cores/pet/mono/host"], capture_output=True, check=True).stdout)) as tf:
+        tf.extractall(tmp)
+    src = os.path.join(tmp, "cores/pet/mono/host")
     dst = os.path.join(out, "mono/host")
     if os.path.isdir(dst):
         shutil.rmtree(dst)
@@ -250,7 +257,7 @@ def build(ref, out):
     frm = frm[:frm.index("Files:")] if "Files:" in frm else frm
     frm = ("Copy of the host files cores/vectrex/mono/build_mono.tcl reads, made by cores/vectrex/tools/gen_mono.py (overlay layout: the copy is regenerated from the\n"
            "fork's tree it is built in, so a host fix in that tree reaches this core by running the script again).\n"
-           "It is a copy of cores/pet/mono/host/ of that tree plus these edits:\n"
+           "It is a copy of cores/pet/mono/host/ of the tag v0.3.7 (MultiCore from 0.3.8 on has no PET) plus these edits:\n"
            "- overlay.v: the two $readmemh paths point into this folder (mem/);\n"
            "- app_input.v, top.v, ultimate_sys.vhd: the T181 D2 hotkey mask (hk_mod_a, hk_mod_b, hk_mask, registers 0x60..0x6A, byte writes), as host/ has it; the\n"
            "  Vectrex app writes it (hk_defaults.h). The PET copy lacks it.\n"
@@ -265,6 +272,7 @@ def build(ref, out):
            "hdmi_out.v, pix_layer.v, mode_req.v, overlay.v, hdmi_enc/packet_picker.sv); this copy has them unchanged. The Vectrex's layer 2 ties av_v60 to 0 (50 Hz).\n\n"
            "--- the PET copy's FROM ---\n" + frm + "Files:\n" + "\n".join(files) + "\n")
     wr(os.path.join(dst, "FROM"), frm)
+    shutil.rmtree(tmp)
     return files
 
 

@@ -1,6 +1,6 @@
 Copy of the host files cores/vectrex/mono/build_mono.tcl reads, made by cores/vectrex/tools/gen_mono.py (overlay layout: the copy is regenerated from the
 fork's tree it is built in, so a host fix in that tree reaches this core by running the script again).
-It is a copy of cores/pet/mono/host/ of that tree plus these edits:
+It is a copy of cores/pet/mono/host/ of the tag v0.3.7 (MultiCore from 0.3.8 on has no PET) plus these edits:
 - overlay.v: the two $readmemh paths point into this folder (mem/);
 - app_input.v, top.v, ultimate_sys.vhd: the T181 D2 hotkey mask (hk_mod_a, hk_mod_b, hk_mask, registers 0x60..0x6A, byte writes), as host/ has it; the
   Vectrex app writes it (hk_defaults.h). The PET copy lacks it.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# sh run.sh <tree> <trx64-sdk-x.y.z.tar.gz>   Tests the video service of an SDK package (video.cc / video.h from the package, the test's fakes from the tree). With the published 0.8.1 it FAILS (the
+# sh run.sh <tree> <trx64-sdk-x.y.z.tar.gz>   Tests the video service of an SDK package (video.cc / video.h from the package, the test's fakes from the tree). With the published 0.9.0 (and 0.8.1) it FAILS (the
 # smooth picture would stand still); with the copy made by tools/sdk_alt_flips.py it passes, and so does Alex's own test_altfb.cc.
 set -e
 here=$(cd "$(dirname "$0")" && pwd); tree=$(cd "$1" && pwd); tgz=$2

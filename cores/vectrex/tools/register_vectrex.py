@@ -1,131 +1,33 @@
 #!/usr/bin/env python3
-"""Registers the Vectrex core in a TRX64U-MultiCore 0.3.7 tree (tag v0.3.7, d33b827; cores/<id>/app, docs/dev/sdk-guide.md). Branch host-0.3.3 of the overlay keeps the 0.3.3 form.
+"""Registers the Vectrex (a large core, overlay layout) in a TRX64U-MultiCore 0.3.10 tree (tag v0.3.10, 2395b4d8).
 Run from the root of the tree the overlay was copied into:  python3 cores/vectrex/tools/register_vectrex.py
-Idempotent: every edit is skipped when its marker is already there, and must otherwise match its anchor exactly once (else the script stops
-naming the file and the anchor; nothing is written for that file). Files are written only after every edit of the run has been computed
-(plan first, write second), so a stop leaves the tree as it was. Large core, like pet and snes, with an app of its own.
-Needs from the overlay (copied beforehand, see cores/vectrex/VM_STEPS.md): cores/vectrex/** (app/ = the SDK app: sdk.toml, gateware.toml, desc.toml,
-ue2emu.toml, lib/; mono/core.toml is the core's only descriptor, mono/host is made by tools/gen_mono.py).
-What 0.3.7 discovers by itself (no edit here): the core's lane (tools/core_toml.py lanes: cores/vectrex/app/sdk.toml + mono/core.toml), its app (tools/sdk_core_app.sh,
-ci/lane.sh), its .cor (tools/pack_large_cor.sh), the core table (table.cc is empty: the app's table holds the one core, sdk.toml [app] desc).
-Edits: registration in shared files only (identity check, host ROM table, logo and release text, docs, CI sim lists, host/layers.txt). The app's shared code is not touched any more: the app is
-linked from the published SDK, and the one functional change it needs (Video::alt_flips) is made to a copy of that package by tools/sdk_alt_flips.py.
-Not done here: tests of the core's own (cores/vectrex/app/tests, none yet: sdk.toml names no tests), .github/ISSUE_TEMPLATE/experimental.yml, tools/d24_ledger.txt (no ledger line is added)."""
+One edit: host/layers.txt, section ignore: gets the line cores/vectrex (every tracked file of cores/ is in exactly one section, ci/layers_check.sh; a large
+core is in no layer key). Everything else MultiCore needs it finds by itself: mono/core.toml (lane large-vectrex), app/sdk.toml.
+Idempotent: a second run says "no changes"; an anchor that does not match exactly once stops the script and nothing is written.
+The 0.3.7 form of this script also edited the ROM table, logos, release text, documents and CI lists: since 0.3.8 the released cores live in repositories of their own and that tree lists
+none of them. It is at the tag v0.3.7 of vectrex-trx64u."""
 import os
-import re
 import sys
 
 ME = "register_vectrex"
-PENDING = {}      # path -> new text (nothing is written until every edit has been computed)
+LAYERS, LINE, ANCHOR = "host/layers.txt", "cores/vectrex", "\ncores/diag\n"
 
+if not os.path.isfile("tools/core_toml.py") or not os.path.isfile(LAYERS):
+    sys.exit("%s: run from the root of the TRX64U-MultiCore tree (v0.3.10)" % ME)
+if os.path.isdir("cores/pet") or os.path.exists("cores/vectrex/core.toml"):
+    sys.exit("%s: this tree has cores/pet or cores/vectrex/core.toml: it is a MultiCore before 0.3.8" % ME)
+for p in ("cores/vectrex/mono/core.toml", "cores/vectrex/mono/build_mono.tcl", "cores/vectrex/mono/avid_pins.xdc", "cores/vectrex/mono/host/FROM",
+          "cores/vectrex/app/sdk.toml", "cores/vectrex/layer2_vectrex.v"):
+    if not os.path.isfile(p):
+        sys.exit("%s: missing %s (overlay not copied in?)" % (ME, p))
 
-def cur(path):
-    if path in PENDING:
-        return PENDING[path]
-    with open(path, encoding="utf-8", newline="") as f:
-        return f.read()
-
-
-def put(path, new):
-    if new != cur(path):
-        PENDING[path] = new
-
-
-def once(text, path, marker, anchor, new, after=True):
-    """Insert `new` after (or before) the one occurrence of `anchor`; nothing when `marker` is in the text already."""
-    if marker in text:
-        return text
-    n = text.count(anchor)
-    if n != 1:
-        sys.exit("%s: %s: anchor matched %d times (want 1): %r" % (ME, path, n, anchor[:80]))
-    i = text.index(anchor)
-    j = i + len(anchor) if after else i
-    return text[:j] + new + text[j:]
-
-
-def edit(path, marker, anchor, new, after=True):
-    put(path, once(cur(path), path, marker, anchor, new, after))
-
-
-def sub(path, marker, old, new, count=1):
-    """Replace `old` (exactly `count` occurrences) by `new`; nothing when `marker` is in the text already."""
-    t = cur(path)
-    if marker in t:
-        return
-    if t.count(old) != count:
-        sys.exit("%s: %s: %r matched %d times (want %d)" % (ME, path, old[:80], t.count(old), count))
-    put(path, t.replace(old, new))
-
-
-def need(path):
-    if not os.path.isfile(path):
-        sys.exit("%s: missing %s (overlay not copied in?)" % (ME, path))
-
-
-if not os.path.isdir("coreapp/src") or not os.path.isfile("tools/check_core_id.py") or not os.path.isfile("tools/core_move.py"):
-    sys.exit("%s: run from the root of the TRX64U-MultiCore tree (0.3.7)" % ME)
-with open("coreapp/version.toml", encoding="utf-8") as f:
-    if 'base_api' not in f.read():
-        sys.exit("%s: coreapp/version.toml has no base_api: this is not a 0.3.x tree" % ME)
-for p in ("cores/vectrex/app/sdk.toml", "cores/vectrex/app/gateware.toml", "cores/vectrex/app/desc.toml", "cores/vectrex/app/ue2emu.toml",
-          "cores/vectrex/app/lib/vectrex.cc", "cores/vectrex/app/lib/vectrex_regs.h", "cores/vectrex/app/lib/hk_defaults.h",
-          "cores/vectrex/mono/core.toml", "cores/vectrex/mono/build_mono.tcl", "cores/vectrex/mono/avid_pins.xdc", "cores/vectrex/mono/host/FROM",
-          "cores/vectrex/rtl/trx/vectrex_regs.v"):
-    need(p)
-if os.path.exists("coreapp/cores/vectrex.cc") or os.path.exists("coreapp/cores/vectrex_regs.h"):
-    sys.exit("%s: coreapp/cores/vectrex*.{cc,h} is in the tree: the 0.2.1 form of the overlay; D24 forbids it (remove it)" % ME)
-
-# 1. identity check: vectrex_regs.v answers the core's id byte by byte (the form check_core_id.py reads), the app's descriptor names it
-edit("tools/check_core_id.py", "vectrex_regs.v", '         ("cores/pet/rtl/trx/pet_regs.v", "cores/pet/app/lib/pet.cc"),\n',
-     '         ("cores/vectrex/rtl/trx/vectrex_regs.v", "cores/vectrex/app/lib/vectrex.cc"),\n')
-
-# 2. the host's ROM table (host/app/lib/romreq_table.inc: core name, id, role, names, sizes, required, set); the shared test only checks the shared app's rows
-edit("host/app/lib/romreq_table.inc", '"vectrex"', '    { "Commodore 264 (C16, Plus/4)", "c16", "KERNAL", ',
-     '    { "Vectrex", "vectrex", "BIOS (Mine Storm)", "exec_rom.bin|vectrex.bin|system.img|bios.bin", { 8192, 0, 0 }, 1, 0 },\n', after=False)
-
-# 3. every tracked file of cores/ is in exactly one section of host/layers.txt (ci/layers_check.sh): a large core is in ignore:, its descriptor is mono/core.toml
-edit("host/layers.txt", "\ncores/vectrex\n", "\ncores/pet\n", "cores/vectrex\n")
-
-# 4. icon and release text
-P = "tools/core_logos/build.py"
-sub(P, '"vectrex": "Vectrex"', '"vc20": "VIC-20", "zx": "ZX Spectrum"', '"vc20": "VIC-20", "vectrex": "Vectrex", "zx": "ZX Spectrum"')
-edit(P, 'identity == "vectrex"', '    elif identity == "zx":\n', '    elif identity == "vectrex":\n        centred_text(draw, "VX", 123, y_adjust=-3)\n', after=False)
-R = "tools/release_notes_mc.py"
-edit(R, 'id="vectrex"', '    dict(id="amiga", match=("amiga (ocs"',
-     '    dict(id="vectrex", match=("vectrex",), title="Vectrex", folder="vectrex",\n'
-     '         files="`exec_rom.bin` 8,192 bytes (also `vectrex.bin`, `system.img`, `bios.bin`)", needed="the BIOS",\n'
-     '         sources="cores/vectrex/app/lib/vectrex.cc (roms[], names and sizes); cores/vectrex/app/lib/vectrex_regs.h"),\n', after=False)
-edit(R, '    "vectrex": "exec_rom.bin', '    "amiga": "any name.rom, 256 KB or 512 KB (Kickstart)",\n',
-     '    "vectrex": "exec_rom.bin (8,192 bytes, the BIOS)",\n', after=False)
-edit(R, '    "vectrex": [\n', '    "c64scpu": [\n',
-     '    "vectrex": [\n'
-     '        "Needs the BIOS in `cores/vectrex/roms/`: `exec_rom.bin`, exactly 8,192 bytes (`vectrex.bin`, `system.img` and `bios.bin` work too; a file of another size is refused with its size).",\n'
-     '        "It is the Vectrex system ROM with Mine Storm (the `exec_rom.bin` of the MAME `vectrex.zip`).",\n'
-     '        "Where to get it: **there is no free legal source for the Vectrex BIOS.** Take it from your own copy of the MAME set. We cannot point you to a download.",\n'
-     '    ],\n', after=False)
-edit(R, '    "vectrex": "`.vec`', '    "c64scpu": "`.prg`',
-     '    "vectrex": "`.vec` `.gam` `.bin` (Run: a cartridge image of 1 byte to 64 KB), `.art` (Load overlay; `<game>.art` beside a cartridge is loaded with it).",\n', after=False)
-
-# 5. licences, provenance, ROM manual (CORES.md is a pointer to the wiki at 0.3.0: no row there) (the Vectrex rows; every anchor is the neighbouring row)
-edit("LICENSING.md", "| Vectrex (Vectrex_MiSTer) |", "| NES (NES_MiSTer) |",
-     "| Vectrex (Vectrex_MiSTer) | `cores/vectrex/rtl` | GPL-2.0-or-later as a repository; Dar's vectrex.vhd \"Educational use only\" header; VIA and JT49 GPL-3 | see NOTICE |\n", after=False)
-sub("PROVENANCE.md", "vc20, vectrex, zx, zxnext): upstream", "vc20, zx, zxnext): upstream", "vc20, vectrex, zx, zxnext): upstream")
-edit("PROVENANCE.md", "| `vectrex` | Vectrex_MiSTer", "| `c264` (C16, Plus/4) | FPGATED",
-     "| `vectrex` | Vectrex_MiSTer (MiSTer-devel) `rtl/`: `vectrex.vhd` (Dar, Sorgelig, Videodr0me; trimmed, see `cores/vectrex/rtl/NOTICE`), `vectrex_analog_frontend.vhd`, `via6522.vhd` (Gideon), `mc6809.v`, `mc6809is.v` (Greg Miller), `random_xor.v`, `jt49/` (Jose Tejada) | https://github.com/MiSTer-devel/Vectrex_MiSTer, 33a82999e2ffaede20e50693db469bf9b0f57705 | `vectrex.vhd`: \"Educational use only / Do not redistribute synthetized file with roms / Do not redistribute roms whatever the form\"; repository GPL-2.0-or-later; VIA GPL-3; JT49 GPL-3.0-or-later | see NOTICE |\n", after=False)
-edit("PROVENANCE.md", "- **`vectrex`**: Dar's", "- **`c264`, `nes`, `snes`",
-     "- **`vectrex`**: Dar's \"Educational use only\" header on `vectrex.vhd` (the maintainers decide whether that fits the release set; the core is experimental); no ROM tables vendored (both BIOS tables, the SP0256 PROM and the game ROMs are left out)\n", after=False)
-edit("docs/manual/12-roms.md", "| Vectrex |", "| Commodore 264 | `cores/c264/roms/`",
-     "| Vectrex | `cores/vectrex/roms/` | `exec_rom.bin` 8,192 (the BIOS; also `vectrex.bin`, `system.img`, `bios.bin`) |\n", after=False)
-
-# 6. simulations (CI sim lists: on demand / integration only; every bench has a row in each of the three files, ci/orchestrate.py check)
-edit("ci/sims.txt", "vectrex_core", "1|pet_tape|900|sh cores/pet/sim/run_tape.sh\n",
-     "1|vectrex_core|1200|sh cores/vectrex/sim/run_core.sh\n1|vectrex_strokes|300|sh cores/vectrex/sim/run_strokes.sh\n")
-edit("ci/sims.deps", "vectrex_core", "pet_tape: cores/pet/sim cores/pet/rtl\n",
-     "vectrex_core: cores/vectrex/sim cores/vectrex/rtl\nvectrex_strokes: cores/vectrex/sim cores/vectrex/rtl\n")
-edit("ci/sims.lane", "vectrex_core", "pet_tape: large:pet\n", "vectrex_core: large:vectrex\nvectrex_strokes: large:vectrex\n")
-
-changed = sorted(PENDING)
-for p in changed:
-    with open(p, "w", encoding="utf-8", newline="") as f:
-        f.write(PENDING[p])
-print("changed:" if changed else "no changes", *changed, sep="\n  ")
+with open(LAYERS, encoding="utf-8", newline="") as f:
+    t = f.read()
+if LINE in t.split("\n"):
+    print("no changes")
+    sys.exit(0)
+if t.count(ANCHOR) != 1:
+    sys.exit("%s: %s: %r matched %d times (want 1)" % (ME, LAYERS, ANCHOR, t.count(ANCHOR)))
+with open(LAYERS, "w", encoding="utf-8", newline="") as f:
+    f.write(t.replace(ANCHOR, ANCHOR + LINE + "\n"))
+print("changed: " + LAYERS)

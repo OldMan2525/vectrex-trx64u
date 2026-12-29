@@ -254,9 +254,7 @@ static const uint8_t pad_def[8] = { PAD_SRC_UP, PAD_SRC_DOWN, PAD_SRC_LEFT, PAD_
 static const PadSpec pad_spec = { { VECTREX_PAD1, VECTREX_PAD2 }, 8, pad_names, pad_def };
 static const char *const caps[] = { "pad" };
 
-static const Task tasks[4] = {
-    { "Reset", "machine.cold_reset", 0, 0, true },
-    { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
+static const Task tasks[2] = {                       // Reset and Restart Core are rows of the base (SDK 0.9.0, T366)
     { "Map buttons, pad 1", "menu.pad_map_1", 0, 0, false, 0, 0, false, 0, "input" },
     { "Map buttons, pad 2", "menu.pad_map_2", 0, 0, false, 0, 0, false, 0, "input" },
 };
@@ -501,7 +499,7 @@ const CoreDesc vectrex_desc = {
     1,
     roms, 1,
     settings, 11,
-    tasks, 4,
+    tasks, 2,
     filetypes, 4,
     0, 0,                                      // media slots
     // 424 x 540 (vectrex_comp.v: upstream's 1080p raster at half size, overlay and beam) shown 2 x 2 = 848 x 1080, centred on 1920 x 1080;
