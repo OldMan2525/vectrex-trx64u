@@ -1,7 +1,7 @@
 # Vectrex (experimental)
 
 GCE / Milton Bradley Vectrex for TRX64U-MultiCore, ported from [Vectrex_MiSTer](https://github.com/MiSTer-devel/Vectrex_MiSTer) (see `rtl/NOTICE`).
-Tested on a C64 Ultimate with host 0.3.7 (v0.3.10 not yet; see the root README for versions).
+Tested on a C64 Ultimate (v0.4.0, XC7A50T; see the root README for versions).
 
 - Machine: MC6809 at 1.5 MHz, VIA 6522, AY-3-8912 (jt49), 1 KB RAM, Videodr0me's analog beam model (integrators, ZERO, RAMP, BLANK delays).
   Runs on the host's sys_clk with a 24 MHz clock enable that follows the System Mode (`rtl/trx/vectrex_nco.v`).

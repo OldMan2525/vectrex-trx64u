@@ -1,6 +1,6 @@
 # Provenance
 
-Every third-party or derived part of this repository: where it comes from, under which terms, what we changed. State: 2026-12-29 (v0.3.10; the sources of the machine are those of v0.3.7).
+Every third-party or derived part of this repository: where it comes from, under which terms, what we changed. State: 2026-12-30 (v0.4.0; the sources of the machine are those of v0.3.7).
 The per-core record is `cores/vectrex/rtl/NOTICE`; this file adds the terms as written in each file's header. Dar's terms: `DAR-NOTICE`.
 Rights holders who see a problem with any part listed here: please contact us, and we remove the part concerned.
 
@@ -42,8 +42,8 @@ Applies to:
 | cores/vectrex/app/ (sdk.toml, gateware.toml, desc.toml, ue2emu.toml, lib/vectrex.cc, lib/hk_defaults.h) | modelled on the apps of cores/pet/app and cores/snes/app | written for this project (hk_defaults.h: the host's hotkey defaults) |
 | tools/check_no_roms.sh | tools/check_no_roms.sh | copied, header and credit unchanged |
 
-Edits to Alex's shared files are not stored here as copies: `cores/vectrex/tools/register_vectrex.py` applies them to a v0.3.10 tree (one line in
-host/layers.txt). `cores/vectrex/tools/sdk_alt_flips.py` makes one change in a copy of the published TRX64 SDK package 0.9.0
+Edits to Alex's shared files are not stored here as copies: `cores/vectrex/tools/register_vectrex.py` applies them to a v0.4.0 tree (one line in
+host/layers.txt). `cores/vectrex/tools/sdk_alt_flips.py` makes one change in a copy of the published TRX64 SDK package 0.10.0
 (`video.cc`, `video.h`: an alternative picture with its own frame buffers, for the smooth vector picture); the package itself is not in this repository. The host itself (layer 1) is built from the user's TRX64U-MultiCore checkout. The host's Gideon-derived
 VHDL (vendor/gideon) is referenced by `mono/host/gideon_vhdl.tcl` and is not in this repository.
 

@@ -1,5 +1,5 @@
 # Registry entry: when a full release is published here, the registry's own workflow (trx64-mc/registry publish-entry.yml)
-# reads it (SHA256SUMS + vectrex.cor), writes cores/vectrex.toml from the .cor's manifest, signs it and opens the pull request.
+# reads it (SHA256SUMS, vectrex.cor and vectrex_100T.cor), writes cores/vectrex.toml from the .cor's manifest, signs it and opens the pull request.
 # The build is untouched: releases are still made by hand on the VM. Run by hand: Actions > Registry entry > Run workflow.
 name: Registry entry
 on:
@@ -24,7 +24,7 @@ jobs:
     permissions:
       contents: read
     # pinned to a commit of the registry (the one the x16 v0.3.7 release used); move it on purpose, not by itself
-    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@d54a5b229748b435661d9a6640b3b31933865c18
+    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@7f5718379e6a396ea02e1c0575c48f5a33a84e06
     with:
       release: ${{ github.event_name == 'workflow_dispatch' && inputs.release || github.event.release.tag_name }}
       maintainer: OldMan2525
