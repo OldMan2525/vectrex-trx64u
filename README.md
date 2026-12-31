@@ -4,7 +4,7 @@ GCE / Milton Bradley Vectrex core for the C64 Ultimate "TRX64U-MultiCore" host b
 ported from [Vectrex_MiSTer](https://github.com/MiSTer-devel/Vectrex_MiSTer). It is a **large core** (its own bitstream; power-cycle the C64U to return
 to the menu). Details of the machine, controls and overlays: [`cores/vectrex/README.md`](cores/vectrex/README.md).
 
-Status: working, v0.4.0 (host 0.4.0, SDK 0.10.0) runs on a C64 Ultimate (XC7A50T, 2026-12-30). The XC7A100T file has not been tested on hardware yet. Experimental core: please report problems as GitHub issues.
+Status: working, v0.4.0 (host 0.4.0, SDK 0.10.0) runs on a C64 Ultimate (XC7A50T, 2026-12-30). The XC7A100T file runs on real hardware too (2026-12-31), the same as the other one. Experimental core: please report problems as GitHub issues.
 
 ## Features
 - Smooth, anti-aliased vectors at 1080p with a Gaussian beam profile
